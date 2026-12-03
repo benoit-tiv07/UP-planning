@@ -33,9 +33,9 @@ DROP TABLE IF EXISTS `enseignants`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `enseignants` (
   `id_enseignant` int(11) NOT NULL AUTO_INCREMENT,
-  `nom` varchar(100) NOT NULL,
-  `prenom` varchar(100) NOT NULL,
-  PRIMARY KEY (`id_enseignant`)
+  `nom_complet` varchar(150) NOT NULL,
+  PRIMARY KEY (`id_enseignant`),
+  UNIQUE KEY `nom_complet` (`nom_complet`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -157,4 +157,4 @@ CREATE TABLE `seances` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */;
 
--- Dump completed on 2026-12-01 15:37:15
+-- Dump completed on 2026-12-03 10:40:26
