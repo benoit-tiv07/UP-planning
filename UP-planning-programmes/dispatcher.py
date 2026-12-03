@@ -23,9 +23,10 @@ Pour ajouter une commande (M1, M2, M3), dans votre fichier :
 Puis ajouter l'import de votre fichier à la fin de serveur.py.
 """
 
-import hashlib
-import hmac
-import os
+# Le hachage des mots de passe est dans authentification.py ; les comptes
+# et leurs rôles sont lus dans la base MariaDB (requetes_m4.py).
+from authentification import hacher_mot_de_passe, verifier_mot_de_passe  # noqa: F401
+from requetes_m4 import chercher_compte
 
 # ---------------------------------------------------------------------------
 # Registre des commandes
@@ -60,6 +61,8 @@ def commande(nom, public=False):
 # >>> Exemple : pour autoriser la secrétaire à utiliser "ma_commande",
 # >>> écrire  "secretaire": {"seances_vacataire", "ma_commande"},
 # >>> Le chef de département a accès à toutes les commandes : ne pas l'oublier.
+# >>> Les noms de rôles doivent être les mêmes que dans la table `roles`
+# >>> (docs/schema_comptes_m4.sql).
 DROITS_PAR_ROLE = {
     "secretaire": {"seances_vacataire"},
     "directeur_etudes": {"service_enseignant", "bilan_formation",
@@ -79,50 +82,6 @@ def droits_des_roles(roles):
     for role in roles:
         droits |= DROITS_PAR_ROLE.get(role, set())
     return droits
-
-
-# ---------------------------------------------------------------------------
-# Mots de passe (hachage salé)
-# ---------------------------------------------------------------------------
-
-def hacher_mot_de_passe(mot_de_passe, sel=None):
-    """Retourne (sel, hachage) en hexadécimal (PBKDF2-SHA256)."""
-    if sel is None:
-        sel = os.urandom(16)
-    else:
-        sel = bytes.fromhex(sel)
-    hache = hashlib.pbkdf2_hmac("sha256", mot_de_passe.encode("utf-8"),
-                                sel, 200_000)
-    return sel.hex(), hache.hex()
-
-
-def verifier_mot_de_passe(mot_de_passe, sel, hache_attendu):
-    """Vérifie un mot de passe contre le hachage stocké."""
-    _, hache = hacher_mot_de_passe(mot_de_passe, sel)
-    return hmac.compare_digest(hache, hache_attendu)
-
-
-# ---------------------------------------------------------------------------
-# Comptes de test en mémoire
-# À REMPLACER par une requête SQL quand la base sera prête
-# (voir chercher_compte).
-# ---------------------------------------------------------------------------
-
-def _compte_test(roles, mot_de_passe):
-    sel, hache = hacher_mot_de_passe(mot_de_passe)
-    return {"roles": roles, "sel": sel, "hache": hache}
-
-
-COMPTES_TEST = {
-    "chef": _compte_test(["chef_departement", "enseignant"], "chef123"),
-    "secretaire": _compte_test(["secretaire"], "secret123"),
-    "admin": _compte_test(["administration"], "admin123"),
-}
-
-
-def chercher_compte(identifiant):
-    """Retourne le compte (dict) ou None. Remplaçable par du SQL."""
-    return COMPTES_TEST.get(identifiant)
 
 
 # ---------------------------------------------------------------------------
@@ -166,7 +125,12 @@ def connexion(params, session):
     """
     identifiant = params.get("identifiant", "")
     mot_de_passe = params.get("mot_de_passe", "")
-    compte = chercher_compte(identifiant)
+
+    try:
+        compte = chercher_compte(identifiant)
+    except Exception as erreur:     # base injoignable, table absente...
+        print(f"[ERREUR] lecture du compte : {erreur!r}")
+        raise ErreurCommande("Base de données indisponible") from None
 
     # Même message dans les deux cas pour ne pas révéler les identifiants
     if compte is None or not verifier_mot_de_passe(

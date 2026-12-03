@@ -1,0 +1,158 @@
+"""
+Comptes utilisateurs et rôles dans la base MariaDB (partie M4).
+
+Tables (docs/schema_comptes_m4.sql) :
+    comptes       (id_compte, identifiant UNIQUE, sel, hache)
+    roles         (id_role, nom UNIQUE)
+    compte_roles  (id_compte, id_role)   un compte peut avoir plusieurs rôles
+
+Les droits d'un rôle (liste des commandes autorisées) restent définis dans
+dispatcher.py (DROITS_PAR_ROLE) : la base ne stocke que les rôles.
+
+Création des comptes de test (après avoir exécuté schema_comptes_m4.sql) :
+    python3 UP-planning-programmes/requetes_m4.py
+
+Chaque fonction accepte une connexion déjà ouverte (tests, import groupé) ;
+sans connexion, elle en ouvre une, puis la ferme. Le serveur utilise un thread
+par client : une connexion par appel évite de partager une connexion entre
+threads.
+
+Auteur : Benoît (M4)
+Créé le : 2026-12-03
+Dernière modification : 2026-12-03
+"""
+
+from contextlib import contextmanager
+
+from authentification import hacher_mot_de_passe
+from base_donnees import connecter, premier
+
+COMPTES_TEST = [
+    ("chef", "chef123", ["chef_departement", "enseignant"]),
+    ("secretaire", "secret123", ["secretaire"]),
+    ("admin", "admin123", ["administration"]),
+]
+
+
+@contextmanager
+def _session(connexion):
+    """
+    Fournit une connexion : celle donnée, ou une nouvelle fermée à la fin.
+
+    :param connexion: connexion ouverte, ou None
+    """
+    if connexion is not None:
+        yield connexion
+        return
+    propre = connecter()
+    try:
+        yield propre
+    finally:
+        propre.close()
+
+
+def chercher_compte(identifiant, connexion=None):
+    """
+    Recherche un compte par son identifiant.
+
+    :param identifiant: identifiant saisi par l'utilisateur
+    :type identifiant: str
+    :param connexion: connexion à la base, ou None pour en ouvrir une
+    :return: {"roles": [...], "sel": str, "hache": str}, ou None si le
+        compte n'existe pas
+    :rtype: dict | None
+    :raises pymysql.err.OperationalError: si la base est injoignable
+
+    Exemple :
+        >>> chercher_compte("chef")     # doctest: +SKIP
+        {'roles': ['chef_departement', 'enseignant'], 'sel': '...', 'hache': '...'}
+    """
+    with _session(connexion) as base, base.cursor() as curseur:
+        curseur.execute(
+            "SELECT id_compte, sel, hache FROM comptes "
+            "WHERE identifiant = %s", (identifiant,))
+        ligne = curseur.fetchone()
+        if ligne is None:
+            return None
+        id_compte, sel, hache = ligne
+        curseur.execute(
+            "SELECT roles.nom FROM compte_roles "
+            "JOIN roles ON roles.id_role = compte_roles.id_role "
+            "WHERE compte_roles.id_compte = %s ORDER BY roles.nom",
+            (id_compte,))
+        roles = [r[0] for r in curseur.fetchall()]
+    return {"roles": roles, "sel": sel, "hache": hache}
+
+
+def creer_compte(identifiant, mot_de_passe, roles, connexion=None):
+    """
+    Crée un compte avec un mot de passe haché et un ou plusieurs rôles.
+
+    Tout est enregistré dans une seule transaction : si un rôle est
+    inconnu, aucun compte n'est créé.
+
+    :param identifiant: identifiant unique (espaces autour ignorés)
+    :type identifiant: str
+    :param mot_de_passe: mot de passe en clair, jamais stocké tel quel
+    :type mot_de_passe: str
+    :param roles: noms de rôles, qui doivent exister dans la table roles
+    :type roles: list[str]
+    :param connexion: connexion à la base, ou None pour en ouvrir une
+    :raises ValueError: identifiant ou mot de passe vide, aucun rôle, rôle
+        inconnu, ou identifiant déjà utilisé
+
+    Exemple :
+        >>> creer_compte("marie", "mdp", ["enseignant"])    # doctest: +SKIP
+    """
+    identifiant = identifiant.strip()
+    if not identifiant or not mot_de_passe:
+        raise ValueError("Identifiant et mot de passe obligatoires.")
+    roles = list(dict.fromkeys(roles))      # sans doublon, ordre conservé
+    if not roles:
+        raise ValueError("Au moins un rôle est obligatoire.")
+
+    sel, hache = hacher_mot_de_passe(mot_de_passe)
+    with _session(connexion) as base:
+        try:
+            with base.cursor() as curseur:
+                if premier(curseur, "SELECT id_compte FROM comptes "
+                           "WHERE identifiant = %s", (identifiant,)):
+                    raise ValueError("Identifiant déjà utilisé.")
+                ids_roles = []
+                for role in roles:
+                    id_role = premier(
+                        curseur, "SELECT id_role FROM roles WHERE nom = %s",
+                        (role,))
+                    if id_role is None:
+                        raise ValueError(f"Rôle inconnu : {role}")
+                    ids_roles.append(id_role)
+                curseur.execute(
+                    "INSERT INTO comptes (identifiant, sel, hache) "
+                    "VALUES (%s, %s, %s)", (identifiant, sel, hache))
+                id_compte = curseur.lastrowid
+                for id_role in ids_roles:
+                    curseur.execute(
+                        "INSERT INTO compte_roles (id_compte, id_role) "
+                        "VALUES (%s, %s)", (id_compte, id_role))
+            base.commit()
+        except Exception as erreur:
+            base.rollback()
+            # Deux créations simultanées : la contrainte UNIQUE de la base
+            # tranche (IntegrityError existe dans PyMySQL comme dans sqlite3).
+            if type(erreur).__name__ == "IntegrityError":
+                raise ValueError("Identifiant déjà utilisé.") from None
+            raise
+
+
+def main():
+    """Crée les comptes de test (ceux déjà présents sont gardés)."""
+    for identifiant, mot_de_passe, roles in COMPTES_TEST:
+        try:
+            creer_compte(identifiant, mot_de_passe, roles)
+            print(f"Compte créé : {identifiant}")
+        except ValueError as erreur:
+            print(f"{identifiant} : {erreur}")
+
+
+if __name__ == "__main__":
+    main()
