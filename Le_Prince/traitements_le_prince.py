@@ -1,6 +1,6 @@
 """Recherches côté serveur dans les séances nettoyées par Yande."""
 
-from datetime import date
+from datetime import date, datetime
 import unicodedata
 
 VACATAIRES = [
@@ -38,6 +38,20 @@ def rechercher_vacataire(seances, vacataire, debut, fin):
         if debut <= seance["date"] <= fin and any(
                 nom_comparable(nom) == nom_comparable(vacataire)
                 for nom in seance["enseignants"]):
+            resultat.append(seance)
+    return resultat
+
+
+def rechercher_controles(seances, debut, fin, maintenant):
+    """Garde les contrôles non commencés, dans la période, à l'heure de Paris."""
+    debut, fin = verifier_periode(debut, fin)
+    types = {"ctrl", "ctrl cours", "ctrl tp", "contrôle", "controle"}
+    resultat = []
+    for seance in seances:
+        instant = datetime.combine(seance["date"], seance["debut"])
+        if (debut <= seance["date"] <= fin
+                and instant > maintenant.replace(tzinfo=None)
+                and seance["type"].casefold() in types):
             resultat.append(seance)
     return resultat
 
