@@ -86,6 +86,12 @@ class TestComptes(unittest.TestCase):
 class TestConnexion(unittest.TestCase):
 
     def setUp(self):
+        # Isoler les droits M4 des traitements réels des autres membres.
+        commandes = {nom: {"public": False, "fonction": lambda p, s: []}
+                     for nom in ("seances_vacataire", "service_enseignant")}
+        registre = mock.patch.dict(dispatcher.COMMANDES, commandes)
+        registre.start()
+        self.addCleanup(registre.stop)
         self.base = base_avec_roles()
         requetes_m4.creer_compte("secretaire", "secret123", ["secretaire"],
                                  self.base)
@@ -109,7 +115,8 @@ class TestConnexion(unittest.TestCase):
         reponse = self.connecter()
         self.assertEqual(reponse["statut"], "ok")
         self.assertEqual(reponse["donnees"]["roles"], ["secretaire"])
-        self.assertEqual(reponse["donnees"]["droits"], ["seances_vacataire"])
+        self.assertEqual(reponse["donnees"]["droits"],
+                         ["liste_vacataires", "seances_vacataire"])
 
     def test_mauvais_mot_de_passe_et_identifiant_inconnu(self):
         faux_mdp = self.requete("connexion", identifiant="secretaire",
