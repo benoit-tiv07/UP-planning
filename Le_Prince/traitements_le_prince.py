@@ -40,3 +40,21 @@ def rechercher_vacataire(seances, vacataire, debut, fin):
                 for nom in seance["enseignants"]):
             resultat.append(seance)
     return resultat
+
+
+def preparer_resultats(seances, controle=False):
+    """Trie les séances et prépare les sept colonnes envoyées au client."""
+    resultat = []
+    for seance in sorted(seances, key=lambda s: (s["date"], s["debut"])):
+        minutes = round(seance["duree"] * 60)
+        if minutes <= 0:
+            raise ValueError("La durée d'une séance doit être positive.")
+        resultat.append([
+            seance["date"].strftime("%d/%m/%Y"),
+            seance["debut"].strftime("%Hh%M"),
+            f"{minutes // 60}h{minutes % 60:02d}",
+            "Contrôle" if controle else seance["type"], seance["salle"],
+            ", ".join(seance["groupes"]),
+            f"{seance['code']} — {seance['enseignement']}",
+        ])
+    return resultat

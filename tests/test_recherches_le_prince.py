@@ -4,7 +4,7 @@ from datetime import date, time
 import unittest
 
 from Le_Prince.traitements_le_prince import (
-    VACATAIRES, rechercher_vacataire, verifier_periode,
+    VACATAIRES, rechercher_vacataire, verifier_periode, preparer_resultats,
 )
 
 
@@ -18,6 +18,18 @@ def seance(jour=7, heure=10, **champs):
 
 
 class TestVacataires(unittest.TestCase):
+    def test_duree_ordre_et_groupes(self):
+        entree = [seance(8), seance(7, 14), seance(7, 8, duree=2.25,
+                                                       groupes=["A", "B"])]
+        lignes = preparer_resultats(entree)
+        self.assertEqual([ligne[:2] for ligne in lignes], [
+            ["07/12/2026", "08h00"], ["07/12/2026", "14h00"],
+            ["08/12/2026", "10h00"]])
+        self.assertEqual(lignes[0][2], "2h15")
+        self.assertEqual(lignes[0][5], "A, B")
+        self.assertEqual(entree[0]["date"], date(2026, 12, 8))
+        self.assertEqual(preparer_resultats([]), [])
+
     def test_enseignant_et_periode_inclusive(self):
         bonnes = [seance(6), seance(8)]
         autres = [seance(5), seance(9), seance(7, enseignants=[]),
