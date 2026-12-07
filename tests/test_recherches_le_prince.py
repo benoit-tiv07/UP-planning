@@ -1,10 +1,11 @@
 """Données fictives réservées aux tests des recherches Le Prince."""
 
-from datetime import date, time
+from datetime import date, time, datetime
 import unittest
 
 from Le_Prince.traitements_le_prince import (
     VACATAIRES, rechercher_vacataire, verifier_periode, preparer_resultats,
+    rechercher_controles,
 )
 
 
@@ -56,6 +57,32 @@ class TestVacataires(unittest.TestCase):
                            ("2026-02-30", "2026-12-07"), (None, "2026-12-07")]:
             with self.subTest(debut=debut), self.assertRaises(ValueError):
                 verifier_periode(debut, fin)
+
+
+class TestControles(unittest.TestCase):
+    def test_controles_futurs_seulement(self):
+        bon = seance(7, 11, type="ctrl TP")
+        entrees = [seance(6, type="ctrl cours"),
+                   seance(7, 9, type="ctrl"), seance(7, 10, type="ctrl"),
+                   seance(7, 12, type="TP"), seance(9, type="ctrl"), bon]
+        resultat = rechercher_controles(entrees, "2026-12-06", "2026-12-08",
+                                         datetime(2026, 12, 7, 10))
+        self.assertEqual(resultat, [bon])
+        self.assertEqual(preparer_resultats(resultat, controle=True)[0][3],
+                         "Contrôle")
+
+    def test_types_et_tri(self):
+        entrees = [seance(8, type="ctrl cours"), seance(7, type="ctrl TP")]
+        resultat = rechercher_controles(entrees, "2026-12-07", "2026-12-08",
+                                         datetime(2026, 12, 6))
+        self.assertEqual(len(resultat), 2)
+        self.assertEqual(preparer_resultats(resultat, True)[0][0], "07/12/2026")
+
+    def test_periode_invalide_et_vide(self):
+        with self.assertRaises(ValueError):
+            rechercher_controles([], "2026-12-08", "2026-12-07", datetime.now())
+        self.assertEqual(rechercher_controles(
+            [], "2026-12-07", "2026-12-08", datetime(2026, 12, 6)), [])
 
 
 if __name__ == "__main__":
