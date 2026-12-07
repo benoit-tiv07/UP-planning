@@ -1,46 +1,37 @@
-"""Interface Le Prince en attente des données fournies par le serveur."""
+"""Recherche des séances d'un vacataire, via le serveur commun."""
 
 import sys
-from PyQt5.QtCore import QDate
-from PyQt5.QtWidgets import (
-    QApplication, QComboBox, QDateEdit, QFormLayout, QHeaderView,
-    QLabel, QPushButton, QTableWidget, QVBoxLayout, QWidget, QAbstractItemView,
-)
+from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from PyQt5.QtWidgets import QApplication, QComboBox
+from Le_Prince.vue_recherche import VueRecherche
 
 
-class VueVacataires(QWidget):
-    """Affiche les critères et un tableau vide, sans lire le fichier ADE."""
-
-    def __init__(self):
-        super().__init__()
-        self.setWindowTitle("UPplanning — Le Prince — Séances d'un vacataire")
-        self.resize(1000, 420)
-        disposition = QVBoxLayout(self)
-        formulaire = QFormLayout()
+class VueVacataires(VueRecherche):
+    def __init__(self, client=None):
+        super().__init__(client, "Séances d'un vacataire", "seances_vacataire")
         self.vacataire = QComboBox()
+        self.vacataire.addItem("Choisir un vacataire", "")
+        self.formulaire.insertRow(0, "Vacataire :", self.vacataire)
         self.vacataire.setEnabled(False)
-        self.date_debut = QDateEdit(QDate.currentDate())
-        self.date_fin = QDateEdit(QDate.currentDate())
-        for champ in (self.date_debut, self.date_fin):
-            champ.setDisplayFormat("dd/MM/yyyy")
-            champ.setCalendarPopup(True)
-        formulaire.addRow("Vacataire :", self.vacataire)
-        formulaire.addRow("Date de début :", self.date_debut)
-        formulaire.addRow("Date de fin :", self.date_fin)
-        disposition.addLayout(formulaire)
-        self.bouton = QPushButton("Rechercher")
-        self.bouton.setEnabled(False)
-        disposition.addWidget(self.bouton)
-        self.tableau = QTableWidget(0, 7)
-        self.tableau.setHorizontalHeaderLabels([
-            "Date", "Début", "Durée", "Type", "Salle", "Groupe", "Enseignement"
-        ])
-        self.tableau.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.tableau.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.tableau.horizontalHeader().setStretchLastSection(True)
-        disposition.addWidget(self.tableau)
-        self.message = QLabel("Recherche indisponible : connexion au serveur à réaliser.")
-        disposition.addWidget(self.message)
+        if client is not None:
+            self.demander("liste_vacataires", {}, self.remplir_vacataires)
+
+    def remplir_vacataires(self, noms):
+        for nom in noms:
+            self.vacataire.addItem(nom, nom)
+        self.vacataire.setEnabled(True)
+        self.message.setText("Choisissez un vacataire et une période.")
+
+    def criteres(self):
+        params = super().criteres()
+        if not self.vacataire.currentData():
+            raise ValueError("Choisissez un vacataire.")
+        params["vacataire"] = self.vacataire.currentData()
+        return params
 
 
 if __name__ == "__main__":
