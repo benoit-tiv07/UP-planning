@@ -4,10 +4,24 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from Le_Prince.extraction_ade import extraire_evenements
+from Le_Prince.extraction_ade import extraire_contenu, extraire_evenements
 
 
 class TestExtractionAde(unittest.TestCase):
+    def test_contenu_telecharge_sans_fichier(self):
+        texte = ("\ufeffBEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:test\r\n"
+                 "DESCRIPTION:A\\nB\r\nSUMMARY:Texte\r\n replié\r\n"
+                 "END:VEVENT\r\nEND:VCALENDAR\r\n")
+        resultat = extraire_contenu(texte)
+        self.assertEqual(resultat, self.extraire(texte))
+        self.assertEqual(resultat[0]["SUMMARY"], "Textereplié")
+        self.assertEqual(resultat[0]["DESCRIPTION"], r"A\nB")
+
+    def test_contenu_invalide(self):
+        for texte in ("", "<html>Erreur ADE</html>"):
+            with self.subTest(texte=texte), self.assertRaises(ValueError):
+                extraire_contenu(texte)
+
     def extraire(self, texte):
         with TemporaryDirectory() as dossier:
             chemin = Path(dossier) / "fictif.ics"
