@@ -8,18 +8,21 @@ Lancement : python3 serveur.py
 import json
 import socket
 import threading
+import sys
+from pathlib import Path
 
 from dispatcher import traiter_requete
 
 # =====================================================================
-# >>> ZONE POUR M1, M2, M3 : brancher vos commandes ici <<<
+# >>> ZONE POUR Le Prince, M2, M3 : brancher vos commandes ici <<<
 #
 # Quand vous avez écrit vos commandes dans votre fichier (voir le modèle
 # dans dispatcher.py), décommentez la ligne qui vous correspond.
 # Un simple "import" suffit : il exécute vos @commande(...) et les
 # enregistre automatiquement dans le serveur.
 #
-# import requetes_m1   # M1 : seances_vacataire, controles_a_venir
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import Le_Prince.commandes_le_prince  # enregistre les commandes de Le Prince
 # import requetes_m2   # M2 : sequence_enseignement, enseignements_apprentis
 # import requetes_m3   # M3 : service_enseignant, bilan_formation
 # =====================================================================

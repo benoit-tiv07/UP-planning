@@ -10,7 +10,7 @@ Réponse :
     {"statut": "ok", "donnees": ...}
     {"statut": "erreur", "message": "..."}
 
-Pour ajouter une commande (M1, M2, M3), dans votre fichier :
+Pour ajouter une commande (Le Prince, M2, M3), dans votre fichier :
 
     from dispatcher import commande, ErreurCommande
 
@@ -56,7 +56,7 @@ def commande(nom, public=False):
 # Rôles et droits (le droit d'une commande = son nom)
 # ---------------------------------------------------------------------------
 
-# >>> POUR M1, M2, M3 : si vous créez une NOUVELLE commande, ajoutez son nom
+# >>> POUR Le Prince, M2, M3 : si vous créez une NOUVELLE commande, ajoutez son nom
 # >>> dans les rôles autorisés ci-dessous (sinon elle sera "Accès refusé").
 # >>> Exemple : pour autoriser la secrétaire à utiliser "ma_commande",
 # >>> écrire  "secretaire": {"seances_vacataire", "ma_commande"},
@@ -64,12 +64,12 @@ def commande(nom, public=False):
 # >>> Les noms de rôles doivent être les mêmes que dans la table `roles`
 # >>> (docs/schema_comptes_m4.sql).
 DROITS_PAR_ROLE = {
-    "secretaire": {"seances_vacataire"},
+    "secretaire": {"seances_vacataire", "liste_vacataires"},
     "directeur_etudes": {"service_enseignant", "bilan_formation",
                          "controles_a_venir"},
     "enseignant": {"sequence_enseignement", "service_enseignant"},
     "responsable_apprentissage": {"enseignements_apprentis"},
-    "chef_departement": {"seances_vacataire", "controles_a_venir",
+    "chef_departement": {"seances_vacataire", "liste_vacataires", "controles_a_venir",
                          "sequence_enseignement", "service_enseignant",
                          "bilan_formation", "enseignements_apprentis"},
     "administration": {"gestion_comptes"},
