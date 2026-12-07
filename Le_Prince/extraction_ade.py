@@ -1,20 +1,20 @@
 def extraire_evenements(chemin):
-    """Lit les événements simples d'ADE, sans interpréter leurs valeurs.
+    """Lit un fichier local ; conservé pour les modules existants du groupe."""
+    with open(chemin, encoding="utf-8-sig") as fichier:
+        return extraire_contenu(fichier.read())
 
-    Retourne une liste de dictionnaires. Signale les structures incomplètes
-    ou non prises en charge avec ValueError ; les erreurs de lecture remontent.
-    """
+
+def extraire_contenu(texte):
+    """Extrait les événements du texte ADE téléchargé, sans les nettoyer."""
     # Reconstituer les propriétés réparties sur plusieurs lignes.
     lignes = []
-    with open(chemin, encoding="utf-8-sig") as fichier:
-        for ligne in fichier:
-            ligne = ligne.rstrip("\n")
-            if ligne.startswith((" ", "\t")):
-                if not lignes:
-                    raise ValueError("Ligne repliée sans ligne précédente.")
-                lignes[-1] += ligne[1:]
-            else:
-                lignes.append(ligne)
+    for ligne in texte.lstrip("\ufeff").splitlines():
+        if ligne.startswith((" ", "\t")):
+            if not lignes:
+                raise ValueError("Ligne repliée sans ligne précédente.")
+            lignes[-1] += ligne[1:]
+        else:
+            lignes.append(ligne)
     if not lignes or lignes[0] != "BEGIN:VCALENDAR" or lignes[-1] != "END:VCALENDAR":
         raise ValueError("Calendrier iCalendar incomplet.")
     evenements = []
