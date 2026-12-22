@@ -27,3 +27,24 @@ Total général
 ^^^^^^^^^^^^^
 
 .. autofunction:: calculs_heures.calculer_total_general
+
+Commandes du serveur et recherches
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. automodule:: requetes_m3
+   :members:
+
+Écrans des services et des bilans
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. automodule:: vue_heures
+   :members:
+
+.. automodule:: vue_services
+   :members:
+
+.. automodule:: vue_bilans
+   :members:
+
+.. automodule:: fenetre_m3
+   :members:

@@ -7,6 +7,8 @@ sys.path.insert(
     os.path.abspath("../../UP-planning-programmes")
 )
 
+sys.path.insert(0, os.path.abspath("../.."))
+
 # Informations du projet
 project = "UPplanning"
 author = "Groupe SAE 3.02"
