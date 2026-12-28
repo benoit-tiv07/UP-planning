@@ -1,8 +1,8 @@
 """Vue PyQt : affichage de la séquence d'un enseignement.
 
 Lancement depuis la racine du dépôt :
-    python3 -m nomprojet.vue_sequences              (séances fictives)
-    python3 -m nomprojet.vue_sequences ADECal.ics   (vraies séances ADE ; le
+    python3 -m Yande.vue_sequences              (séances fictives)
+    python3 -m Yande.vue_sequences ADECal.ics   (vraies séances ADE ; le
         fichier extraction_ade.py doit se trouver dans le dossier courant)
 
 Auteur : Ndèye Yandé Seck
@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox,
                              QLabel, QPushButton, QTableWidget,
                              QTableWidgetItem, QVBoxLayout, QWidget)
 
-from nomprojet.traitements_m2 import (COLONNES, lister_enseignements,
+from Yande.traitements_m2 import (COLONNES, lister_enseignements,
                                       preparer_sequence, seances_fictives)
 
 
@@ -146,7 +146,7 @@ def charger_seances_ade(chemin):
         >>> charger_seances_ade("ADECal.ics")   # doctest: +SKIP
     """
     from extraction_ade import extraire_evenements
-    from nomprojet.nettoyage_ade import nettoyer_evenements
+    from Yande.nettoyage_ade import nettoyer_evenements
     seances, _ = nettoyer_evenements(extraire_evenements(chemin))
     return seances
 

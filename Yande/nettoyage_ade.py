@@ -25,7 +25,7 @@ Séance obtenue (clés) :
 
 Auteur : Ndèye Yandé Seck
 Créé le : 2026-11-17
-Dernière modification : 2026-11-17
+Dernière modification : 2026-12-25
 """
 import re
 from datetime import datetime, timezone
@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 
 FUSEAU = ZoneInfo("Europe/Paris")
 TYPES_NORMALISES = ("Cours", "TD", "TP", "TP auto", "ctrl cours", "ctrl TP")
+RAISON_DOUBLON = "Doublon (même UID)."
 
 _RE_TITRE = re.compile(
     r"^(?P<code>(?:SAE|R)\s*(?:ROM\s*)?\d+)\s+(?P<nom>.+?)\s+"
@@ -262,7 +263,7 @@ def nettoyer_evenements(evenements):
             rejets.append((evenement, str(erreur)))
             continue
         if seance["uid"] in vus:
-            rejets.append((evenement, "Doublon (même UID)."))
+            rejets.append((evenement, RAISON_DOUBLON))
             continue
         vus.add(seance["uid"])
         seances.append(seance)
