@@ -1,6 +1,6 @@
 """Service d'un enseignant et bilans par formation (partie M3)."""
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from calculs_heures import (
@@ -9,6 +9,7 @@ from calculs_heures import (
 from dispatcher import commande, ErreurCommande
 from Le_Prince.extraction_ade import extraire_evenements
 from Le_Prince.traitements_le_prince import nom_comparable, verifier_periode
+from Yande import chargement_ade
 from Yande.nettoyage_ade import nettoyer_evenements
 
 FORMATIONS = ["BUT1", "BUT2", "BUT3"]
@@ -22,15 +23,49 @@ CLE_PAR_TYPE = {
     "ctrl TP": "hcTP",
 }
 FICHIER_ADE = Path(__file__).resolve().parents[1] / "data" / "ADECal.ics"
-AVERTISSEMENT_PROVISOIRE = (
-    "Données provisoires : fichier ADECal.ics, "
-    "pas encore le téléchargement automatique.")
+PROJET_ADE = 17
+DEBUT_ANNEE = date(2026, 9, 1)
+FIN_ANNEE = date(2027, 8, 31)
+RESSOURCES_ADE = {
+    "BT": 12146, "LR": 10386, "PC": 1871, "AKD": 3610, "BF": 4567,
+    "ASCL": 7617, "FC": 1444, "FL": 7728, "SC": 2065, "NV": 12714,
+    "VV": 12492, "IB": 18368,
+}
+AVERTISSEMENT_DEMO = "Démonstration : données du fichier ADECal.ics."
+AVERTISSEMENT_VACATAIRES = (
+    "Seuls les calendriers des 12 enseignants connus sont chargés : "
+    "des séances de vacataires peuvent manquer.")
 
 
 def charger_seances(debut, fin):
-    """Lit le fichier ADE local, en attendant le téléchargement de Yande."""
+    """Télécharge les séances des enseignants et signale ce qui manque."""
+    debut, fin = verifier_periode(debut, fin)
+    if debut < DEBUT_ANNEE or fin > FIN_ANNEE:
+        raise ValueError("Choisissez des dates entre le 01/09/2026 "
+                         "et le 31/08/2027.")
+    seances, rejets, erreurs = chargement_ade.charger_seances(
+        list(RESSOURCES_ADE.values()), debut, fin, projet=PROJET_ADE)
+    if len(erreurs) == len(RESSOURCES_ADE):
+        raise ErreurCommande(f"Aucun calendrier chargé. {erreurs[0][1]}")
+    avertissements = [AVERTISSEMENT_VACATAIRES]
+    if erreurs:
+        numeros = [numero for numero, message in erreurs]
+        noms = [nom for nom, numero in RESSOURCES_ADE.items()
+                if numero in numeros]
+        avertissements.append("Calendriers non chargés, heures manquantes : "
+                              + ", ".join(noms) + ".")
+    rejets_rt = [evenement for evenement, raison in rejets
+                 if "\\nRT" in evenement.get("DESCRIPTION", "")]
+    if rejets_rt:
+        avertissements.append(f"{len(rejets_rt)} événement(s) RT au titre non "
+                              "reconnu, non compté(s) (réunions, examens...).")
+    return seances, avertissements
+
+
+def charger_fichier(debut, fin):
+    """Lit le fichier ADE local, pour la démonstration sans réseau."""
     seances, rejets = nettoyer_evenements(extraire_evenements(FICHIER_ADE))
-    return seances
+    return seances, [AVERTISSEMENT_DEMO]
 
 
 def convertir_en_heures(seance):
@@ -186,11 +221,11 @@ def executer(params, recherche, critere):
     fin = params.get("date_fin")
     try:
         verifier_periode(debut, fin)
-        seances = charger_seances(debut, fin)
+        seances, avertissements = charger_seances(debut, fin)
         resultat = recherche(seances, debut, fin, critere)
     except ValueError as erreur:
         raise ErreurCommande(str(erreur)) from None
-    resultat["avertissements"].insert(0, AVERTISSEMENT_PROVISOIRE)
+    resultat["avertissements"] = avertissements + resultat["avertissements"]
     return resultat
 
 

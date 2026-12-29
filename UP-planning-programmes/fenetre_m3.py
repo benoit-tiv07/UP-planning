@@ -12,6 +12,8 @@ from vue_bilans import VueBilans
 from vue_connexion import VueConnexion
 from vue_services import VueServices
 
+DELAI = 60
+
 
 class ClientDemo(ClientReseau):
     """Client de démonstration, connecté comme chef de département."""
@@ -20,6 +22,7 @@ class ClientDemo(ClientReseau):
         """Crée une session fictive."""
         super().__init__()
         import requetes_m3
+        requetes_m3.charger_seances = requetes_m3.charger_fichier
         self.session = {
             "identifiant": "demo",
             "roles": ["chef_departement"],
@@ -72,7 +75,7 @@ def main():
         return application.exec_()
 
     adresse = sys.argv[1] if len(sys.argv) > 1 else "localhost"
-    client = ClientReseau(adresse)
+    client = ClientReseau(adresse, delai=DELAI)
     connexion = VueConnexion(client)
 
     def ouvrir(infos):

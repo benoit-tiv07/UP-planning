@@ -16,6 +16,9 @@ import requetes_m3 as m3
 from authentification import hacher_mot_de_passe
 from client_reseau import ClientReseau
 from serveur import gerer_client
+from Yande.telechargement_ade import ErreurTelechargement
+
+CHARGER = m3.charger_seances
 
 ANNEE = ("2026-09-01", "2027-08-31")
 SEMAINE = {"date_debut": "2026-11-02", "date_fin": "2026-11-06"}
@@ -92,7 +95,7 @@ class TestVraiExport(unittest.TestCase):
     """Résultats comptés à la main dans data/ADECal.ics (2 au 6/11/2026)."""
 
     def setUp(self):
-        self.seances = m3.charger_seances(*ANNEE)
+        self.seances, _ = m3.charger_fichier(*ANNEE)
 
     def test_service_de_laurent_rey(self):
         """R316 : 4 TD de 1h30 ; R317 : un TP de 3h et un contrôle de TP de 1h."""
@@ -114,8 +117,49 @@ class TestVraiExport(unittest.TestCase):
             self.seances, *ANNEE, "Personne")["services"], [])
 
 
+class TestChargement(unittest.TestCase):
+    """Chaîne de Yande, avec un téléchargement simulé."""
+
+    def charger(self, telecharger):
+        """Appelle charger_seances sans accéder à Internet."""
+        with patch("Yande.chargement_ade.telecharger_ical_avec_cache",
+                   telecharger):
+            return CHARGER(SEMAINE["date_debut"], SEMAINE["date_fin"])
+
+    def test_calendriers_identiques_comptes_une_fois(self):
+        texte = m3.FICHIER_ADE.read_text(encoding="utf-8")
+        seances, avertissements = self.charger(lambda *_: texte)
+        self.assertEqual(seances, m3.charger_fichier(*ANNEE)[0])
+        self.assertEqual(avertissements[0], m3.AVERTISSEMENT_VACATAIRES)
+        self.assertIn("2 événement(s)", avertissements[1])
+
+    def test_un_calendrier_en_echec_est_signale(self):
+        def telecharger(code, *_):
+            if code == m3.RESSOURCES_ADE["BT"]:
+                raise ErreurTelechargement("en panne")
+            return "BEGIN:VCALENDAR\nEND:VCALENDAR"
+        seances, avertissements = self.charger(telecharger)
+        self.assertEqual(seances, [])
+        self.assertTrue(avertissements[1].endswith(": BT."))
+
+    def test_annee_scolaire_non_configuree(self):
+        with self.assertRaisesRegex(ValueError, "01/09/2026"):
+            CHARGER("2025-09-01", "2026-08-31")
+
+    def test_tous_les_calendriers_en_echec(self):
+        def telecharger(*_):
+            raise ErreurTelechargement("UPplanning est injoignable.")
+        with self.assertRaisesRegex(dispatcher.ErreurCommande, "injoignable"):
+            self.charger(telecharger)
+
+
 class TestCommandes(unittest.TestCase):
-    """Passage par le dispatcher commun."""
+    """Passage par le dispatcher commun, sans téléchargement."""
+
+    def setUp(self):
+        remplacement = patch.object(m3, "charger_seances", m3.charger_fichier)
+        remplacement.start()
+        self.addCleanup(remplacement.stop)
 
     def envoyer(self, commande, role, params=SEMAINE, **session):
         session.update(identifiant="test", roles=[role],
@@ -138,7 +182,7 @@ class TestCommandes(unittest.TestCase):
         reponse = self.envoyer("service_enseignant", "directeur_etudes")
         self.assertGreater(len(reponse["donnees"]["services"]), 1)
         self.assertEqual(reponse["donnees"]["avertissements"][0],
-                         m3.AVERTISSEMENT_PROVISOIRE)
+                         m3.AVERTISSEMENT_DEMO)
 
     def test_criteres_verifies_avant_chargement(self):
         with patch.object(m3, "charger_seances") as charger:
