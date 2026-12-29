@@ -14,7 +14,7 @@ Calcul des heures équivalent TD
 .. autofunction:: calculs_heures.calculer_hetd
 
 Calcul du service enseignant
-^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 .. autofunction:: calculs_heures.calculer_service
 
@@ -48,3 +48,16 @@ Commandes du serveur et recherches
 
 .. automodule:: fenetre_m3
    :members:
+
+Captures de l'application
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. figure:: ../_static/bilan_but2.png
+   :width: 100%
+
+   Bilan de la promotion BUT2
+
+.. figure:: ../_static/service_enseignant.png
+   :width: 100%
+
+   Service des enseignants
