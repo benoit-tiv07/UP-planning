@@ -15,7 +15,8 @@ Séance obtenue (clés) :
     date         : datetime.date (heure de Paris)
     debut        : datetime.time (heure de Paris)
     duree        : float, en heures (1.5 pour 1h30)
-    type         : "Cours", "TD", "TP", "TP auto", "ctrl cours" ou "ctrl TP"
+    type         : "Cours", "TD", "TP", "TP auto", "ctrl cours", "ctrl TP" ou
+                   "Non précisé" (titre sans type, par exemple "SAE 501 ...")
     salle        : str, sans le bâtiment ("RT28")
     groupes      : list[str], peut contenir plusieurs groupes
     enseignants  : list[str], peut être vide ou contenir plusieurs noms
@@ -25,19 +26,21 @@ Séance obtenue (clés) :
 
 Auteur : Ndèye Yandé Seck
 Créé le : 2026-11-17
-Dernière modification : 2026-12-25
+Dernière modification : 2026-12-30
 """
 import re
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 FUSEAU = ZoneInfo("Europe/Paris")
-TYPES_NORMALISES = ("Cours", "TD", "TP", "TP auto", "ctrl cours", "ctrl TP")
+TYPES_NORMALISES = ("Cours", "TD", "TP", "TP auto", "ctrl cours", "ctrl TP",
+                    "Non précisé")
 RAISON_DOUBLON = "Doublon (même UID)."
 
 _RE_TITRE = re.compile(
-    r"^(?P<code>(?:SAE|R)\s*(?:ROM\s*)?\d+)\s+(?P<nom>.+?)\s+"
-    r"(?P<type>CM|TD|TP\s+auto(?:nomie)?|TP|ctrl)$", re.IGNORECASE)
+    r"^(?P<code>(?:SAE|R)\s*(?:ROM\s*)?\d+(?:\s*ROM\s*\d+)?)\s+(?P<nom>.+?)\s+"
+    r"(?P<type>CM|TD|TP\s+auto(?:nomie)?|TP|ctrl(?: TP| cours)?)$",
+    re.IGNORECASE)
 _RE_CODE = re.compile(r"^(SAE|R)\s*(ROM)?\s*(\d+)$", re.IGNORECASE)
 
 
@@ -90,16 +93,22 @@ def lire_date_heure(valeur):
 def normaliser_code(brut):
     """Met le code d'un enseignement sous une forme unique, sans espace.
 
-    :param brut: code tel qu'il apparaît dans le titre ("R ROM316", "SAE 301")
+    :param brut: code tel qu'il apparaît dans le titre ("R ROM316", "SAE 301",
+        "R5 ROM 01", "R6ROM04")
     :type brut: str
-    :return: code normalisé ("R-ROM316", "SAE301")
+    :return: code normalisé ("R-ROM316", "SAE301", "R5ROM01")
     :rtype: str
     :raises ValueError: si le code n'est pas reconnu
 
     Exemple :
         >>> normaliser_code("SAE  ROM 303"), normaliser_code("R304")
         ('SAE-ROM303', 'R304')
+        >>> normaliser_code("R5 ROM 01"), normaliser_code("R6ROM04")
+        ('R5ROM01', 'R6ROM04')
     """
+    code = brut.replace(" ", "").upper()
+    if re.fullmatch(r"(SAE|R)\d+ROM\d+", code):
+        return code
     m = _RE_CODE.match(" ".join(brut.split()))
     if not m:
         raise ValueError(f"Code d'enseignement non reconnu : {brut!r}")
@@ -110,7 +119,7 @@ def normaliser_code(brut):
 def normaliser_type(type_brut, groupes):
     """Convertit le type lu dans le titre en l'un des TYPES_NORMALISES.
 
-    Le titre ne précise pas si un contrôle est de cours ou de TP : on le
+    Quand le titre ne précise pas le type de contrôle, on le
     déduit des groupes (un groupe TPx donne "ctrl TP", sinon "ctrl cours").
 
     :param type_brut: "CM", "TD", "TP", "TP auto", "TP autonomie" ou "ctrl"
@@ -136,6 +145,10 @@ def normaliser_type(type_brut, groupes):
         return "TP"
     if t.startswith("tp auto"):
         return "TP auto"
+    if t == "ctrl tp":
+        return "ctrl TP"
+    if t == "ctrl cours":
+        return "ctrl cours"
     if t == "ctrl":
         if any(re.search(r"\bTP\d", g) for g in groupes):
             return "ctrl TP"
@@ -217,11 +230,19 @@ def nettoyer_evenement(evenement):
 
     titre = " ".join(decoder_texte(evenement["SUMMARY"]).split())
     m = _RE_TITRE.match(titre)
-    if not m:
-        raise ValueError(f"Titre hors enseignement : {titre!r}")
-
     groupes, enseignants = analyser_description(
         evenement.get("DESCRIPTION", ""))
+    if m:
+        code = normaliser_code(m.group("code"))
+        nom = m.group("nom")
+        type_seance = normaliser_type(m.group("type"), groupes)
+    elif titre.startswith("SAE 501 "):
+        code = "SAE501"
+        nom = titre.removeprefix("SAE 501 ")
+        type_seance = "Non précisé"
+    else:
+        raise ValueError(f"Titre hors enseignement : {titre!r}")
+
     salle = re.sub(r"\s*\[.*?\]\s*$", "", evenement.get("LOCATION", "")).strip()
 
     return {
@@ -229,12 +250,12 @@ def nettoyer_evenement(evenement):
         "date": debut.date(),
         "debut": debut.time(),
         "duree": (fin - debut).total_seconds() / 3600,
-        "type": normaliser_type(m.group("type"), groupes),
+        "type": type_seance,
         "salle": salle,
         "groupes": groupes,
         "enseignants": enseignants,
-        "code": normaliser_code(m.group("code")),
-        "enseignement": m.group("nom"),
+        "code": code,
+        "enseignement": nom,
         "formation": deduire_formation(groupes),
     }
 

@@ -14,9 +14,11 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from Yande import telechargement_ade as tele
+from Yande import chargement_ade
 from Yande.chargement_ade import (CODES_ENSEIGNANTS, charger_seances,
                                   charger_seances_enseignants,
-                                  extracteur_par_defaut)
+                                  charger_seances_serveur,
+                                  extracteur_par_defaut, periode_par_defaut)
 from Yande.telechargement_ade import (ErreurTelechargement, construire_url,
                                       telecharger_ical,
                                       telecharger_ical_avec_cache,
@@ -103,13 +105,13 @@ def _extraire_simple(texte):
 def test_url_conforme_au_sujet():
     url = construire_url(7113, date(2026, 1, 1), date(2026, 3, 20))
     assert url == (
-        "http://upplanning.appli.univ-poitiers.fr/jsp/custom/modules/"
-        "plannings/anonymous_cal.jsp?resources=7113&projectId=16"
+        "https://upplanning.appli.univ-poitiers.fr/jsp/custom/modules/"
+        "plannings/anonymous_cal.jsp?resources=7113&projectId=17"
         "&calType=ical&firstDate=2026-01-01&lastDate=2026-03-20")
 
 
 def test_url_projet_personnalise():
-    assert "projectId=17" in construire_url(1, DEBUT, FIN, projet=17)
+    assert "projectId=16" in construire_url(1, DEBUT, FIN, projet=16)
 
 
 @pytest.mark.parametrize("ressource", [0, -5, "4417", 4.5, None, True])
@@ -152,7 +154,7 @@ def test_telechargement_reussi(url_locale, serveur):
     assert texte == REPONSES["1"][1]
     requete = serveur.requetes[0]
     assert requete["resources"] == ["1"]
-    assert requete["projectId"] == ["16"]
+    assert requete["projectId"] == ["17"]
     assert requete["calType"] == ["ical"]
     assert requete["firstDate"] == ["2026-11-02"]
     assert requete["lastDate"] == ["2026-11-06"]
@@ -331,12 +333,13 @@ def test_chargement_calendrier_mal_forme(url_locale):
 
 def test_codes_enseignants():
     assert len(CODES_ENSEIGNANTS) == 12
-    assert CODES_ENSEIGNANTS["BT"] == 4417
-    assert CODES_ENSEIGNANTS["FC"] == 20699
+    assert CODES_ENSEIGNANTS["BT"] == 12146
+    assert CODES_ENSEIGNANTS["FC"] == 1444
     assert len(set(CODES_ENSEIGNANTS.values())) == 12
+    assert 4417 not in CODES_ENSEIGNANTS.values()   # ancien code, faux
 
 
-def test_chargement_de_tous_les_enseignants(url_locale):
+def test_chargement_des_enseignants_et_des_promotions(url_locale):
     appels = []
 
     def telecharger(ressource, debut, fin, projet):
@@ -344,11 +347,151 @@ def test_chargement_de_tous_les_enseignants(url_locale):
         return _ics(A)
     seances, _, erreurs = charger_seances_enseignants(
         DEBUT, FIN, extraire=_extraire_simple, telecharger=telecharger)
-    assert sorted(appels) == sorted(CODES_ENSEIGNANTS.values())
-    assert [s["uid"] for s in seances] == ["A"]      # 12 fois la même séance
+    assert sorted(appels) == sorted(list(CODES_ENSEIGNANTS.values())
+                                    + chargement_ade.CODES_PROMOTIONS)
+    assert [s["uid"] for s in seances] == ["A"]      # 15 fois la même séance
     assert erreurs == []
 
 
 def test_module_expose_les_constantes():
-    assert tele.PROJET_PAR_DEFAUT == 16
-    assert tele.URL_BASE.startswith("http://upplanning.")
+    assert tele.PROJET_PAR_DEFAUT == 17
+    assert tele.URL_BASE.startswith("https://upplanning.")
+
+
+# ---------- branchement serveur, période par défaut, parallélisme ----------
+
+def test_periode_par_defaut():
+    assert periode_par_defaut(date(2026, 12, 29)) == ("2026-09-01",
+                                                      "2027-08-31")
+    assert periode_par_defaut(date(2027, 3, 10)) == ("2026-09-01",
+                                                     "2027-08-31")
+    assert periode_par_defaut(date(2027, 8, 31)) == ("2026-09-01",
+                                                     "2027-08-31")
+    assert periode_par_defaut(date(2027, 9, 1)) == ("2027-09-01",
+                                                    "2028-08-31")
+
+
+def test_serveur_dates_invalides():
+    for debut, fin in [("2026-13-01", "2026-12-31"), ("hier", "demain"),
+                       (None, "2026-12-31"), ("02/11/2026", "06/11/2026")]:
+        with pytest.raises(ValueError, match="AAAA-MM-JJ"):
+            charger_seances_serveur(debut, fin)
+
+
+def test_serveur_periode_inversee():
+    with pytest.raises(ValueError, match="précéder"):
+        charger_seances_serveur("2026-11-06", "2026-11-02")
+
+
+def test_serveur_retourne_les_seances(monkeypatch):
+    attendu = [{"uid": "A"}]
+    monkeypatch.setattr(chargement_ade, "charger_seances_enseignants",
+                        lambda debut, fin: (attendu, [], []))
+    assert charger_seances_serveur("2026-11-02", "2026-11-06") == attendu
+
+
+def test_serveur_erreur_partielle_tolérée(monkeypatch):
+    monkeypatch.setattr(chargement_ade, "charger_seances_enseignants",
+                        lambda d, f: ([{"uid": "A"}], [], [(1, "panne")]))
+    assert charger_seances_serveur("2026-11-02", "2026-11-06") == [
+        {"uid": "A"}]
+
+
+def test_serveur_tout_est_indisponible(monkeypatch):
+    monkeypatch.setattr(chargement_ade, "charger_seances_enseignants",
+                        lambda d, f: ([], [], [(1, "UPplanning injoignable")]))
+    with pytest.raises(ValueError, match="indisponibles.*injoignable"):
+        charger_seances_serveur("2026-11-02", "2026-11-06")
+
+
+def test_serveur_periode_sans_seance_n_est_pas_une_erreur(monkeypatch):
+    monkeypatch.setattr(chargement_ade, "charger_seances_enseignants",
+                        lambda d, f: ([], [], []))
+    assert charger_seances_serveur("2026-11-02", "2026-11-06") == []
+
+
+def test_telechargements_en_parallele():
+    """12 ressources lentes (0,3 s) doivent prendre bien moins de 12 x 0,3 s."""
+    def telecharger(ressource, debut, fin, projet):
+        time.sleep(0.3)
+        return _ics(A)
+    debut = time.time()
+    seances, _, erreurs = charger_seances(
+        list(range(1, 13)), DEBUT, FIN, extraire=_extraire_simple,
+        telecharger=telecharger)
+    assert time.time() - debut < 1.5
+    assert [s["uid"] for s in seances] == ["A"] and erreurs == []
+
+
+def test_ordre_des_erreurs_conserve_avec_le_parallelisme(url_locale):
+    _, _, erreurs = charger_seances(
+        [3, 1, 4], DEBUT, FIN, extraire=_extraire_simple,
+        telecharger=_telecharger_local(url_locale))
+    assert [e[0] for e in erreurs] == [3, 4]
+
+
+def test_promotions_ajoutees_aux_enseignants(monkeypatch):
+    appels = []
+
+    def telecharger(ressource, debut, fin, projet):
+        appels.append(ressource)
+        return _ics(A)
+    monkeypatch.setattr(chargement_ade, "CODES_PROMOTIONS",
+                        [9999, 12146])                  # 12146 = déjà BT
+    charger_seances_enseignants(DEBUT, FIN, extraire=_extraire_simple,
+                                telecharger=telecharger)
+    assert sorted(appels) == sorted(list(CODES_ENSEIGNANTS.values()) + [9999])
+
+
+# ---------- promotions, certificat HTTPS ----------
+
+def test_promotions_de_le_prince():
+    assert chargement_ade.CODES_PROMOTIONS == [3311, 3326, 18850]
+    assert chargement_ade.PROJET_PROMOTIONS == 17
+
+
+def test_charger_promotions_utilise_les_trois_calendriers(monkeypatch):
+    recus = {}
+
+    def faux(ressources, debut, fin, **options):
+        recus.update(ressources=list(ressources), options=options)
+        return [{"uid": "A"}], [], []
+    monkeypatch.setattr(chargement_ade, "charger_seances", faux)
+    seances, message = chargement_ade.charger_promotions(DEBUT, FIN)
+    assert seances == [{"uid": "A"}] and message == ""
+    assert recus["ressources"] == [3311, 3326, 18850]
+    assert recus["options"] == {"projet": 17}
+
+
+def test_charger_promotions_resultat_partiel(monkeypatch):
+    monkeypatch.setattr(chargement_ade, "charger_seances",
+                        lambda r, d, f, **o: ([{"uid": "A"}], [],
+                                              [(3311, "panne")]))
+    seances, message = chargement_ade.charger_promotions(DEBUT, FIN)
+    assert len(seances) == 1
+    assert message == "Résultats partiels. 1 calendrier(s) inaccessible(s)."
+
+
+def test_charger_promotions_aucun_calendrier(monkeypatch):
+    monkeypatch.setattr(chargement_ade, "charger_seances",
+                        lambda r, d, f, **o: ([], [], [(c, "x") for c in r]))
+    with pytest.raises(ValueError, match="Aucun calendrier"):
+        chargement_ade.charger_promotions(DEBUT, FIN)
+
+
+@pytest.mark.parametrize("debut, fin", [(date(2026, 8, 31), date(2026, 11, 6)),
+                                        (date(2026, 11, 2), date(2027, 9, 1))])
+def test_charger_promotions_hors_annee_universitaire(debut, fin):
+    with pytest.raises(ValueError, match="01/09/2026 au 31/08/2027"):
+        chargement_ade.charger_promotions(debut, fin)
+
+
+def test_erreur_de_certificat_https(monkeypatch):
+    import ssl
+    import urllib.error
+
+    def refuser(*arguments, **options):
+        raise urllib.error.URLError(ssl.SSLCertVerificationError("x"))
+    monkeypatch.setattr(tele.urllib.request, "urlopen", refuser)
+    with pytest.raises(ErreurTelechargement, match="certificat"):
+        telecharger_ical(1, DEBUT, FIN)

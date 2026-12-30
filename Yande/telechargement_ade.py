@@ -9,14 +9,18 @@ l'extraction (Le_Prince/extraction_ade.py) puis au nettoyage
 Seule la bibliothèque standard de Python est utilisée.
 
 Adresse interrogée (exemple du sujet) :
-    http://upplanning.appli.univ-poitiers.fr/jsp/custom/modules/plannings/
-    anonymous_cal.jsp?resources=7113&projectId=16&calType=ical
+    https://upplanning.appli.univ-poitiers.fr/jsp/custom/modules/plannings/
+    anonymous_cal.jsp?resources=7113&projectId=17&calType=ical
     &firstDate=2026-01-01&lastDate=2026-03-20
+
+Le sujet donne http et le projet 16 ; l'année 2026-2027 est le projet 17 et
+le téléchargement en http échoue souvent, d'où https.
 
 Auteur : Ndèye Yandé Seck
 Créé le : 2026-12-25
-Dernière modification : 2026-12-25
+Dernière modification : 2026-12-30
 """
+import ssl
 import threading
 import time
 import urllib.error
@@ -24,9 +28,9 @@ import urllib.parse
 import urllib.request
 from datetime import date, datetime
 
-URL_BASE = ("http://upplanning.appli.univ-poitiers.fr/jsp/custom/modules/"
+URL_BASE = ("https://upplanning.appli.univ-poitiers.fr/jsp/custom/modules/"
             "plannings/anonymous_cal.jsp")
-PROJET_PAR_DEFAUT = 16
+PROJET_PAR_DEFAUT = 17      # année 2026-2027 (16 = année précédente)
 DELAI_SECONDES = 15
 DUREE_CACHE_SECONDES = 300
 TAILLE_MAX_OCTETS = 10 * 1024 * 1024
@@ -81,7 +85,7 @@ def construire_url(ressource, date_debut, date_fin, projet=PROJET_PAR_DEFAUT,
     Exemple :
         >>> construire_url(7113, date(2026, 1, 1), date(2026, 3, 20),
         ...                url_base="http://h/cal.jsp")
-        'http://h/cal.jsp?resources=7113&projectId=16&calType=ical&firstDate=2026-01-01&lastDate=2026-03-20'
+        'http://h/cal.jsp?resources=7113&projectId=17&calType=ical&firstDate=2026-01-01&lastDate=2026-03-20'
     """
     if isinstance(ressource, bool) or not isinstance(ressource, int) \
             or ressource <= 0:
@@ -162,7 +166,14 @@ def telecharger_ical(ressource, date_debut, date_fin,
         raise ErreurTelechargement(
             f"UPplanning a répondu avec l'erreur HTTP {erreur.code}."
         ) from None
-    except (urllib.error.URLError, OSError):
+    except urllib.error.URLError as erreur:
+        if isinstance(erreur.reason, ssl.SSLError):
+            raise ErreurTelechargement(
+                "Connexion HTTPS refusée : certificat d'UPplanning non "
+                "reconnu par cet ordinateur.") from None
+        raise ErreurTelechargement(
+            "UPplanning est injoignable ou trop lent à répondre.") from None
+    except OSError:
         raise ErreurTelechargement(
             "UPplanning est injoignable ou trop lent à répondre.") from None
     if len(octets) > TAILLE_MAX_OCTETS:

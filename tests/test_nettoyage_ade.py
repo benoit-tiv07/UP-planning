@@ -161,3 +161,34 @@ def test_compatible_avec_affichage_m2_et_json():
     assert ligne[6] == "REY LAURENT, TREMBLAIS BENOIT"
     texte = json.dumps(seance_vers_json(seances[0]))
     assert seance_depuis_json(json.loads(texte)) == seances[0]
+
+
+# ---------- titres des BUT3 et cas signalés par l'équipe ----------
+
+@pytest.mark.parametrize("titre, code, type_attendu, nom", [
+    ("R6ROM04 Supervision TD", "R6ROM04", "TD", "Supervision"),
+    ("R5 ROM 01 Supervision TD", "R5ROM01", "TD", "Supervision"),
+    ("R5 ROM01 Supervision CM", "R5ROM01", "Cours", "Supervision"),
+    ("R5ROM01 Supervision CM", "R5ROM01", "Cours", "Supervision"),
+    ("R304 Annuaires ctrl TP", "R304", "ctrl TP", "Annuaires"),
+    ("R304 Annuaires ctrl cours", "R304", "ctrl cours", "Annuaires"),
+    ("SAE 501 Projet de fin d'études", "SAE501", "Non précisé",
+     "Projet de fin d'études"),
+    ("SAE 501 Projet TP", "SAE501", "TP", "Projet"),
+])
+def test_titres_de_but3_et_controles(titre, code, type_attendu, nom):
+    s = nettoyer_evenement(_brut(SUMMARY=titre))
+    assert (s["code"], s["type"], s["enseignement"]) == (code, type_attendu,
+                                                         nom)
+
+
+def test_ctrl_tp_n_est_plus_compte_comme_un_tp():
+    s = nettoyer_evenement(_brut(SUMMARY="R304 Annuaires ctrl TP",
+                                 DESCRIPTION="\\n\\nRT2 promo S3\\nREY LAURENT"))
+    assert s["type"] == "ctrl TP" and "ctrl" not in s["enseignement"]
+
+
+def test_code_rom_de_la_but2_reste_distinct():
+    assert normaliser_code("R ROM316") == "R-ROM316"
+    assert normaliser_code("R5 ROM 01") == "R5ROM01"
+    assert normaliser_code("R316") == "R316"

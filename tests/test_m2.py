@@ -1,6 +1,7 @@
 """Tests unitaires du module M2 (traitements_m2)."""
 import json
 import os
+import time as temps
 from datetime import date, time
 
 import pytest
@@ -106,8 +107,8 @@ def test_json_seance_sans_enseignant():
 @pytest.fixture(scope="module")
 def app():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    pytest.importorskip("PyQt6.QtWidgets")
-    from PyQt6.QtWidgets import QApplication
+    pytest.importorskip("PyQt5.QtWidgets")
+    from PyQt5.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
 
 
@@ -120,7 +121,7 @@ def test_vue_sans_filtre(app):
 
 
 def test_vue_avec_filtre(app):
-    from PyQt6.QtCore import QDate
+    from PyQt5.QtCore import QDate
     from Yande.vue_sequences import VueSequences
     v = VueSequences()
     v.case_periode.setChecked(True)
@@ -131,7 +132,7 @@ def test_vue_avec_filtre(app):
 
 
 def test_vue_aucun_resultat_et_periode_invalide(app):
-    from PyQt6.QtCore import QDate
+    from PyQt5.QtCore import QDate
     from Yande.vue_sequences import VueSequences
     v = VueSequences()
     v.case_periode.setChecked(True)
@@ -186,7 +187,7 @@ def test_vue_avec_des_seances_fournies(app):
                     enseignement="Services d'annuaires"),
                dict(_seance(date(2026, 11, 3), time(9, 0)), code="R305",
                     enseignement="Transmissions")]
-    v = VueSequences(seances)
+    v = VueSequences(seances=seances)
     assert [v.combo_ressource.itemText(i)
             for i in range(v.combo_ressource.count())] == [
         "Tous les enseignements", "R304 - Services d'annuaires",
@@ -195,3 +196,104 @@ def test_vue_avec_des_seances_fournies(app):
     v.afficher()
     assert v.tableau.rowCount() == 1
     assert v.tableau.item(0, 0).text() == "03-11-2026"
+
+
+# ---- Écran en mode client (serveur simulé) ----
+
+class _ClientFictif:
+    """Client de test : répond comme le serveur, ou lève une erreur."""
+
+    def __init__(self, reponses, erreur=None):
+        self.reponses, self.erreur, self.appels = reponses, erreur, []
+
+    def envoyer(self, commande, **params):
+        self.appels.append((commande, params))
+        if self.erreur:
+            raise Exception(self.erreur)
+        return self.reponses[commande]
+
+
+def _attendre(app, vue, delai=3.0):
+    fin = temps.time() + delai
+    while vue.en_cours and temps.time() < fin:
+        app.processEvents()
+        temps.sleep(0.01)
+    app.processEvents()
+    assert not vue.en_cours
+
+
+LIGNE = ["02-11-2026", "14h00", "3h00", "TP", "RT28", "RT2 TP1 FA S3",
+         "COIRAULT PATRICK"]
+
+
+def _vue_client(app, erreur=None):
+    pytest.importorskip("Le_Prince.demande_reseau")
+    from Yande.vue_sequences import VueSequences
+    client = _ClientFictif({"liste_enseignements": [["R304", "Annuaires"],
+                                                    ["R305", "Transmissions"]],
+                            "sequence_enseignement": [LIGNE]}, erreur)
+    vue = VueSequences(client=client)
+    _attendre(app, vue)
+    return vue, client
+
+
+def test_vue_client_charge_la_liste_des_enseignements(app):
+    vue, client = _vue_client(app)
+    assert client.appels[0] == ("liste_enseignements", {})
+    assert [vue.combo_ressource.itemText(i)
+            for i in range(vue.combo_ressource.count())] == [
+        "Tous les enseignements", "R304 - Annuaires", "R305 - Transmissions"]
+    assert vue.combo_ressource.isEnabled()
+
+
+def test_vue_client_demande_la_sequence(app):
+    vue, client = _vue_client(app)
+    vue.combo_ressource.setCurrentIndex(vue.combo_ressource.findData("R304"))
+    vue.afficher()
+    _attendre(app, vue)
+    assert client.appels[-1] == ("sequence_enseignement", {"code": "R304"})
+    assert vue.tableau.rowCount() == 1
+    assert vue.tableau.item(0, 6).text() == "COIRAULT PATRICK"
+    assert vue.message.text() == "1 séance(s)."
+
+
+def test_vue_client_envoie_la_periode_en_iso(app):
+    from PyQt5.QtCore import QDate
+    vue, client = _vue_client(app)
+    vue.combo_ressource.setCurrentIndex(vue.combo_ressource.findData("R305"))
+    vue.case_periode.setChecked(True)
+    vue.date_debut.setDate(QDate(2026, 11, 2))
+    vue.date_fin.setDate(QDate(2026, 11, 6))
+    vue.afficher()
+    _attendre(app, vue)
+    assert client.appels[-1][1] == {"code": "R305",
+                                    "date_debut": "2026-11-02",
+                                    "date_fin": "2026-11-06"}
+
+
+def test_vue_client_exige_un_enseignement(app):
+    vue, client = _vue_client(app)
+    nb_appels = len(client.appels)
+    vue.afficher()
+    assert vue.message.text() == "Choisissez un enseignement."
+    assert len(client.appels) == nb_appels
+
+
+def test_vue_client_affiche_l_erreur_du_serveur(app):
+    vue, _ = _vue_client(app, erreur="Accès refusé")
+    assert vue.message.text() == "Accès refusé"
+    assert vue.tableau.rowCount() == 0
+    assert not vue.en_cours
+
+
+def test_vue_client_ferme_seulement_hors_echange(app):
+    from PyQt5.QtGui import QCloseEvent
+    vue, _ = _vue_client(app)
+    vue.en_cours = True
+    evenement = QCloseEvent()
+    vue.closeEvent(evenement)
+    assert not evenement.isAccepted()
+    vue.en_cours = False
+    evenement = QCloseEvent()
+    vue.closeEvent(evenement)
+    assert evenement.isAccepted()
