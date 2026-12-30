@@ -1,74 +1,88 @@
-"""Recherches côté serveur dans les séances nettoyées par Yande."""
-
-from datetime import date, datetime
+from datetime import date
 import unicodedata
 
 VACATAIRES = [
     "Romain LEROY", "Tony BOUCHEAU", "Bertrand HOUMEAU", "Dylan SAVIN",
     "Maxime CHARTIER", "Olivier JODET", "Loïc LE BARS", "Mickaël BARON",
-    "William MIELON", "Serge DEWAILLY",
+    "Williams MIELON", "Serge DEWAILLY",
 ]
+TYPES_CONTROLES = ("ctrl", "ctrl cours", "ctrl tp", "contrôle", "controle")
 
 
 def verifier_periode(debut, fin):
-    """Convertit deux dates ISO et refuse les périodes inversées."""
     try:
-        debut, fin = date.fromisoformat(debut), date.fromisoformat(fin)
+        premiere = date.fromisoformat(debut)
+        derniere = date.fromisoformat(fin)
+        if premiere.isoformat() != debut or derniere.isoformat() != fin:
+            raise ValueError
     except (TypeError, ValueError):
-        raise ValueError("Dates attendues au format AAAA-MM-JJ.") from None
-    if debut > fin:
+        raise ValueError("Dates attendues au format AAAA-MM-JJ.")
+    if premiere > derniere:
         raise ValueError("La date de début doit précéder la date de fin.")
-    return debut, fin
+    return premiere, derniere
 
 
 def nom_comparable(nom):
-    """Accepte NOM Prénom et Prénom NOM, avec ou sans accents."""
-    texte = unicodedata.normalize("NFD", nom.casefold())
-    texte = "".join(c for c in texte if not unicodedata.combining(c))
+    texte = ""
+    for caractere in unicodedata.normalize("NFD", nom.lower()):
+        if not unicodedata.combining(caractere):
+            texte = texte + caractere
     return sorted(texte.split())
 
 
 def rechercher_vacataire(seances, vacataire, debut, fin):
-    """Sélectionne le vacataire officiel et la période, bornes incluses."""
     debut, fin = verifier_periode(debut, fin)
     if vacataire not in VACATAIRES:
         raise ValueError("Choisissez un vacataire de la liste officielle.")
+    cible = nom_comparable(vacataire)
     resultat = []
     for seance in seances:
-        if debut <= seance["date"] <= fin and any(
-                nom_comparable(nom) == nom_comparable(vacataire)
-                for nom in seance["enseignants"]):
-            resultat.append(seance)
+        if seance["date"] < debut or seance["date"] > fin:
+            continue
+        for nom in seance["enseignants"]:
+            if nom_comparable(nom) == cible:
+                resultat.append(seance)
+                break
     return resultat
+
+
+def horaire(seance):
+    return seance["date"], seance["debut"]
 
 
 def rechercher_controles(seances, debut, fin, maintenant):
-    """Garde les contrôles non commencés, dans la période, à l'heure de Paris."""
     debut, fin = verifier_periode(debut, fin)
-    types = {"ctrl", "ctrl cours", "ctrl tp", "contrôle", "controle"}
+    instant = maintenant.date(), maintenant.time()
     resultat = []
     for seance in seances:
-        instant = datetime.combine(seance["date"], seance["debut"])
-        if (debut <= seance["date"] <= fin
-                and instant > maintenant.replace(tzinfo=None)
-                and seance["type"].casefold() in types):
+        if seance["type"].lower() not in TYPES_CONTROLES:
+            continue
+        if seance["date"] < debut or seance["date"] > fin:
+            continue
+        if horaire(seance) > instant:
             resultat.append(seance)
     return resultat
 
 
-def preparer_resultats(seances, controle=False):
-    """Trie les séances et prépare les sept colonnes envoyées au client."""
+def preparer_resultats(seances):
     resultat = []
-    for seance in sorted(seances, key=lambda s: (s["date"], s["debut"])):
+    for seance in sorted(seances, key=horaire):
         minutes = round(seance["duree"] * 60)
-        if minutes <= 0:
+        if minutes < 1:
             raise ValueError("La durée d'une séance doit être positive.")
+        type_seance = seance["type"]
+        if type_seance.lower() == "ctrl tp":
+            type_seance = "Contrôle de TP"
+        elif type_seance.lower() == "ctrl cours":
+            type_seance = "Contrôle de cours"
+        elif type_seance.lower() in TYPES_CONTROLES:
+            type_seance = "Contrôle"
         resultat.append([
             seance["date"].strftime("%d/%m/%Y"),
             seance["debut"].strftime("%Hh%M"),
             f"{minutes // 60}h{minutes % 60:02d}",
-            "Contrôle" if controle else seance["type"], seance["salle"],
+            type_seance, seance["salle"],
             ", ".join(seance["groupes"]),
-            f"{seance['code']} — {seance['enseignement']}",
+            seance["code"] + " — " + seance["enseignement"],
         ])
     return resultat
