@@ -1,5 +1,3 @@
-"""Teste les écrans sans serveur réel ; les réponses sont explicitement fictives."""
-
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -8,8 +6,7 @@ import time
 import unittest
 from PyQt5.QtCore import QDate
 from PyQt5.QtWidgets import QApplication
-from Le_Prince.vue_vacataires import VueVacataires
-from Le_Prince.vue_controles import VueControles
+from Le_Prince.interfaces import VueVacataires, VueControles
 
 
 class ClientFictif:
@@ -25,7 +22,9 @@ class ClientFictif:
             self.attente.wait(2)
         if self.erreur:
             raise RuntimeError(self.erreur)
-        return ["Romain LEROY"] if commande == "liste_vacataires" else self.resultat
+        if commande == "liste_vacataires":
+            return ["Romain LEROY"]
+        return {"lignes": self.resultat, "message": "Test partiel"}
 
 
 class TestVues(unittest.TestCase):
@@ -62,6 +61,18 @@ class TestVues(unittest.TestCase):
         self.assertIn("Aucun résultat", vue.message.text())
         vue.close()
 
+    def test_recharger_apres_erreur(self):
+        client = ClientFictif()
+        client.erreur = "Indisponible"
+        vue = VueVacataires(client)
+        self.attendre(vue)
+        client.erreur = ""
+        vue.bouton.click()
+        self.attendre(vue)
+        self.assertEqual(vue.vacataire.count(), 2)
+        self.assertTrue(vue.vacataire.isEnabled())
+        vue.close()
+
     def test_dates_invalides_sans_reseau(self):
         client = ClientFictif()
         vue = VueControles(client)
@@ -80,7 +91,8 @@ class TestVues(unittest.TestCase):
         vue.rechercher()
         self.attendre(vue)
         self.assertEqual(vue.tableau.item(0, 3).text(), "Contrôle")
-        client.erreur = "Module commun à brancher"
+        self.assertIn("Test partiel", vue.message.text())
+        client.erreur = "ADE indisponible"
         vue.rechercher()
         self.attendre(vue)
         self.assertEqual(vue.tableau.rowCount(), 0)

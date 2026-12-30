@@ -1,5 +1,3 @@
-"""Échanges réels sur sockets locales ; compte et séances fictifs de test."""
-
 import socket
 import sys
 import threading
@@ -21,11 +19,10 @@ class TestReseau(unittest.TestCase):
             ecoute.settimeout(2)
             ecoute.bind(("127.0.0.1", 0))
             ecoute.listen(1)
-            client = socket.create_connection(ecoute.getsockname(), timeout=2)
-            serveur, adresse = ecoute.accept()
-        self.client = ClientReseau()
-        self.client._socket = client
-        self.client._fichier = client.makefile("r", encoding="utf-8")
+            adresse, port = ecoute.getsockname()
+            self.client = ClientReseau(adresse, port, delai=2)
+            self.client.connecter()
+            serveur, _ = ecoute.accept()
         self.thread = threading.Thread(target=gerer_client,
                                        args=(serveur, "test-local"), daemon=True)
         self.thread.start()
@@ -43,7 +40,7 @@ class TestReseau(unittest.TestCase):
                   "type": "TP", "salle": "Salle fictive", "code": "R-test",
                   "enseignement": "Enseignement fictif"}
         with patch("dispatcher.chercher_compte", return_value=compte), \
-                patch.object(commandes, "charger_seances", return_value=[seance]):
+                patch.object(commandes, "charger_promotions", return_value=([seance], "")):
             with self.assertRaisesRegex(ErreurServeur, "Connexion requise"):
                 self.client.envoyer("liste_vacataires")
             self.client.connexion("compte-fictif", "mot-de-passe-fictif")
@@ -51,7 +48,7 @@ class TestReseau(unittest.TestCase):
             self.assertIn("Romain LEROY", noms)
             lignes = self.client.envoyer("seances_vacataire", vacataire=noms[0],
                 date_debut="2026-12-07", date_fin="2026-12-09")
-            self.assertEqual(lignes[0][:3], ["08/12/2026", "10h00", "1h30"])
+            self.assertEqual(lignes["lignes"][0][:3], ["08/12/2026", "10h00", "1h30"])
             with self.assertRaisesRegex(ErreurServeur, "Accès refusé"):
                 self.client.envoyer("controles_a_venir")
             self.client.envoyer("deconnexion")

@@ -1,5 +1,3 @@
-"""Données fictives réservées aux tests des recherches Le Prince."""
-
 from datetime import date, time, datetime
 import unittest
 
@@ -44,6 +42,22 @@ class TestVacataires(unittest.TestCase):
         self.assertEqual(rechercher_vacataire(
             [bonne], "Loïc LE BARS", "2026-12-07", "2026-12-07"), [bonne])
 
+    def test_nom_ade_mielon_sans_accepter_un_autre_prenom(self):
+        bonne = seance(enseignants=["MIELON WILLIAMS"])
+        autre = seance(enseignants=["MIELON WILLIAM"])
+        self.assertEqual(rechercher_vacataire(
+            [bonne, autre], "Williams MIELON", "2026-12-07", "2026-12-07"), [bonne])
+
+    def test_une_seule_ligne_meme_si_le_nom_est_repete(self):
+        cours = seance(enseignants=["Autre", "LEROY ROMAIN", "Romain Leroy"])
+        resultat = rechercher_vacataire([cours], "Romain LEROY", "2026-12-07", "2026-12-07")
+        self.assertEqual(resultat, [cours])
+
+    def test_controle_sans_sous_type_confirme(self):
+        lignes = preparer_resultats([seance(type="ctrl"), seance(type="TP")])
+        self.assertEqual(lignes[0][3], "Contrôle")
+        self.assertEqual(lignes[1][3], "TP")
+
     def test_aucun_resultat(self):
         self.assertEqual(rechercher_vacataire(
             [], VACATAIRES[0], "2026-12-07", "2026-12-07"), [])
@@ -54,6 +68,7 @@ class TestVacataires(unittest.TestCase):
 
     def test_dates_invalides(self):
         for debut, fin in [("2026-12-08", "2026-12-07"),
+                           ("20261207", "2026-12-08"), ("2026-12-07", "2026-W50-2"),
                            ("2026-02-30", "2026-12-07"), (None, "2026-12-07")]:
             with self.subTest(debut=debut), self.assertRaises(ValueError):
                 verifier_periode(debut, fin)
@@ -68,15 +83,15 @@ class TestControles(unittest.TestCase):
         resultat = rechercher_controles(entrees, "2026-12-06", "2026-12-08",
                                          datetime(2026, 12, 7, 10))
         self.assertEqual(resultat, [bon])
-        self.assertEqual(preparer_resultats(resultat, controle=True)[0][3],
-                         "Contrôle")
+        self.assertEqual(preparer_resultats(resultat)[0][3], "Contrôle de TP")
 
     def test_types_et_tri(self):
         entrees = [seance(8, type="ctrl cours"), seance(7, type="ctrl TP")]
         resultat = rechercher_controles(entrees, "2026-12-07", "2026-12-08",
                                          datetime(2026, 12, 6))
         self.assertEqual(len(resultat), 2)
-        self.assertEqual(preparer_resultats(resultat, True)[0][0], "07/12/2026")
+        self.assertEqual(preparer_resultats(resultat)[0][0], "07/12/2026")
+        self.assertEqual(preparer_resultats(resultat)[1][3], "Contrôle de cours")
 
     def test_periode_invalide_et_vide(self):
         with self.assertRaises(ValueError):
