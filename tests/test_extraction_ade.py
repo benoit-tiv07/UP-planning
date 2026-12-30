@@ -1,19 +1,22 @@
-"""Tests d'extraction brute sur un calendrier explicitement fictif."""
-
 from pathlib import Path
-from tempfile import TemporaryDirectory
 import unittest
 
 from Le_Prince.extraction_ade import extraire_contenu, extraire_evenements
 
 
 class TestExtractionAde(unittest.TestCase):
+    def test_fichier_ade_du_depot(self):
+        chemin = Path(__file__).resolve().parents[1] / "data" / "ADECal.ics"
+        texte = chemin.read_text(encoding="utf-8")
+        evenements = extraire_evenements(chemin)
+        self.assertEqual(len(evenements), texte.count("BEGIN:VEVENT"))
+        self.assertEqual(evenements, extraire_contenu(texte))
+
     def test_contenu_telecharge_sans_fichier(self):
         texte = ("\ufeffBEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:test\r\n"
                  "DESCRIPTION:A\\nB\r\nSUMMARY:Texte\r\n replié\r\n"
                  "END:VEVENT\r\nEND:VCALENDAR\r\n")
         resultat = extraire_contenu(texte)
-        self.assertEqual(resultat, self.extraire(texte))
         self.assertEqual(resultat[0]["SUMMARY"], "Textereplié")
         self.assertEqual(resultat[0]["DESCRIPTION"], r"A\nB")
 
@@ -21,13 +24,6 @@ class TestExtractionAde(unittest.TestCase):
         for texte in ("", "<html>Erreur ADE</html>"):
             with self.subTest(texte=texte), self.assertRaises(ValueError):
                 extraire_contenu(texte)
-
-    def extraire(self, texte):
-        with TemporaryDirectory() as dossier:
-            chemin = Path(dossier) / "fictif.ics"
-            with chemin.open("w", encoding="utf-8", newline="") as fichier:
-                fichier.write(texte)
-            return extraire_evenements(chemin)
 
     def test_valeurs_brutes_et_lignes_repliees(self):
         texte = (
@@ -37,7 +33,7 @@ class TestExtractionAde(unittest.TestCase):
             "X-TEST;LANGUAGE=fr: valeur:conservée \n"
             "END:VEVENT\nEND:VCALENDAR\n"
         )
-        evenement = self.extraire(texte)[0]
+        evenement = extraire_contenu(texte)[0]
         self.assertEqual(evenement["SUMMARY"], "Textereplié")
         self.assertEqual(evenement["DTSTART"], "20261102T130000Z")
         self.assertEqual(evenement["DESCRIPTION"], r"\nGROUPE\nNOM\n(Updated :12:00)")
@@ -46,11 +42,11 @@ class TestExtractionAde(unittest.TestCase):
 
     def test_ordre_et_doublons_conserves(self):
         evenement = "BEGIN:VEVENT\nUID:meme-uid-fictif\nEND:VEVENT\n"
-        self.assertEqual(len(self.extraire(
+        self.assertEqual(len(extraire_contenu(
             "BEGIN:VCALENDAR\n" + evenement * 2 + "END:VCALENDAR")), 2)
 
     def test_repli_tabulation_et_crlf(self):
-        resultat = self.extraire(
+        resultat = extraire_contenu(
             "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:A\r\n\tB\r\n"
             "END:VEVENT\r\nEND:VCALENDAR\r\n")
         self.assertEqual(resultat[0]["SUMMARY"], "AB")
@@ -60,7 +56,7 @@ class TestExtractionAde(unittest.TestCase):
                         "BEGIN:VEVENT\nUID:x\nUID:y\nEND:VEVENT",
                         "BEGIN:VEVENT\nBEGIN:VALARM\nEND:VALARM\nEND:VEVENT"):
             with self.subTest(contenu=contenu), self.assertRaises(ValueError):
-                self.extraire("BEGIN:VCALENDAR\n" + contenu + "\nEND:VCALENDAR")
+                extraire_contenu("BEGIN:VCALENDAR\n" + contenu + "\nEND:VCALENDAR")
 
 
 if __name__ == "__main__":
