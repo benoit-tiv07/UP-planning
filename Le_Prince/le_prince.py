@@ -1,5 +1,3 @@
-"""Lance les écrans Le Prince après la connexion commune de M4."""
-
 import sys
 from pathlib import Path
 
@@ -10,13 +8,10 @@ sys.path.insert(0, str(racine / "UP-planning-programmes"))
 from PyQt5.QtWidgets import QApplication, QTabWidget
 from client_reseau import ClientReseau
 from vue_connexion import VueConnexion
-from Le_Prince.vue_vacataires import VueVacataires
-from Le_Prince.vue_controles import VueControles
+from Le_Prince.interfaces import VueVacataires, VueControles
 
 
 class FenetreLePrince(QTabWidget):
-    """Affiche seulement les écrans permis ; le serveur contrôle les droits."""
-
     def __init__(self, client):
         super().__init__()
         self.client = client
@@ -39,10 +34,11 @@ class FenetreLePrince(QTabWidget):
 
 
 def main():
-    """Partage une seule connexion réseau entre les deux écrans."""
     application = QApplication(sys.argv)
-    adresse = sys.argv[1] if len(sys.argv) > 1 else "localhost"
-    client = ClientReseau(adresse)
+    adresse = "localhost"
+    if len(sys.argv) > 1:
+        adresse = sys.argv[1]
+    client = ClientReseau(adresse, delai=60)
     connexion = VueConnexion(client)
 
     def ouvrir(infos):
@@ -60,4 +56,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
