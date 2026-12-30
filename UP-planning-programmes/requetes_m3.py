@@ -23,18 +23,9 @@ CLE_PAR_TYPE = {
     "ctrl TP": "hcTP",
 }
 FICHIER_ADE = Path(__file__).resolve().parents[1] / "data" / "ADECal.ics"
-PROJET_ADE = 17
 DEBUT_ANNEE = date(2026, 9, 1)
 FIN_ANNEE = date(2027, 8, 31)
-RESSOURCES_ADE = {
-    "BT": 12146, "LR": 10386, "PC": 1871, "AKD": 3610, "BF": 4567,
-    "ASCL": 7617, "FC": 1444, "FL": 7728, "SC": 2065, "NV": 12714,
-    "VV": 12492, "IB": 18368,
-}
 AVERTISSEMENT_DEMO = "Démonstration : données du fichier ADECal.ics."
-AVERTISSEMENT_VACATAIRES = (
-    "Seuls les calendriers des 12 enseignants connus sont chargés : "
-    "des séances de vacataires peuvent manquer.")
 
 
 def charger_seances(debut, fin):
@@ -43,17 +34,19 @@ def charger_seances(debut, fin):
     if debut < DEBUT_ANNEE or fin > FIN_ANNEE:
         raise ValueError("Choisissez des dates entre le 01/09/2026 "
                          "et le 31/08/2027.")
-    seances, rejets, erreurs = chargement_ade.charger_seances(
-        list(RESSOURCES_ADE.values()), debut, fin, projet=PROJET_ADE)
-    if len(erreurs) == len(RESSOURCES_ADE):
+    seances, rejets, erreurs = (
+        chargement_ade.charger_seances_enseignants(debut, fin))
+    if erreurs and not seances:
         raise ErreurCommande(f"Aucun calendrier chargé. {erreurs[0][1]}")
-    avertissements = [AVERTISSEMENT_VACATAIRES]
+    avertissements = []
     if erreurs:
-        numeros = [numero for numero, message in erreurs]
-        noms = [nom for nom, numero in RESSOURCES_ADE.items()
-                if numero in numeros]
-        avertissements.append("Calendriers non chargés, heures manquantes : "
-                              + ", ".join(noms) + ".")
+        avertissements.append(f"{len(erreurs)} calendrier(s) non chargé(s) : "
+                              "des heures peuvent manquer.")
+    sans_type = [s for s in seances if s["type"] == "Non précisé"]
+    if sans_type:
+        codes = ", ".join(sorted({s["code"] for s in sans_type}))
+        avertissements.append(f"{len(sans_type)} séance(s) sans type dans ADE, "
+                              f"non comptée(s) : {codes}.")
     rejets_rt = [evenement for evenement, raison in rejets
                  if "\\nRT" in evenement.get("DESCRIPTION", "")]
     if rejets_rt:
@@ -81,11 +74,11 @@ def convertir_en_heures(seance):
 
 
 def filtrer_seances(seances, debut, fin):
-    """Garde les séances de la période, sans les TP en autonomie."""
+    """Garde les séances de la période dont le type est compté."""
     debut, fin = verifier_periode(debut, fin)
     resultat = []
     for seance in seances:
-        if debut <= seance["date"] <= fin and seance["type"] != "TP auto":
+        if debut <= seance["date"] <= fin and seance["type"] in CLE_PAR_TYPE:
             resultat.append(seance)
     return resultat
 

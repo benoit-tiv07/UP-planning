@@ -3,7 +3,7 @@
 from PyQt5.QtCore import QDate, Qt
 from PyQt5.QtWidgets import QHeaderView, QTableWidgetItem
 
-from Le_Prince.vue_recherche import VueRecherche
+from Le_Prince.interfaces import VueRecherche
 
 ENTETES = ["Formation", "Code du module", "Nom du module", "H cours", "H TD",
            "H TP", "H ctrl cours", "H ctrl TP", "H présence", "H ETD"]

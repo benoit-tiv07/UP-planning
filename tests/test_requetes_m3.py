@@ -16,6 +16,7 @@ import requetes_m3 as m3
 from authentification import hacher_mot_de_passe
 from client_reseau import ClientReseau
 from serveur import gerer_client
+from Yande.chargement_ade import CODES_ENSEIGNANTS
 from Yande.telechargement_ade import ErreurTelechargement
 
 CHARGER = m3.charger_seances
@@ -130,17 +131,26 @@ class TestChargement(unittest.TestCase):
         texte = m3.FICHIER_ADE.read_text(encoding="utf-8")
         seances, avertissements = self.charger(lambda *_: texte)
         self.assertEqual(seances, m3.charger_fichier(*ANNEE)[0])
-        self.assertEqual(avertissements[0], m3.AVERTISSEMENT_VACATAIRES)
-        self.assertIn("2 événement(s)", avertissements[1])
+        self.assertEqual(len(avertissements), 1)
+        self.assertIn("2 événement(s)", avertissements[0])
+
+    def test_seance_sans_type_signalee(self):
+        """« SAE 501 » n'a pas de type dans ADE : signalée, jamais comptée."""
+        texte = m3.FICHIER_ADE.read_text(encoding="utf-8").replace(
+            "SUMMARY:R313 PPP CM", "SUMMARY:SAE 501 Projet")
+        seances, avertissements = self.charger(lambda *_: texte)
+        self.assertIn("1 séance(s) sans type", avertissements[0])
+        bilan = m3.rechercher_bilan(seances, *ANNEE, "BUT2")
+        self.assertNotIn("SAE501", [m["code"] for m in bilan["modules"]])
 
     def test_un_calendrier_en_echec_est_signale(self):
         def telecharger(code, *_):
-            if code == m3.RESSOURCES_ADE["BT"]:
+            if code == CODES_ENSEIGNANTS["BT"]:
                 raise ErreurTelechargement("en panne")
-            return "BEGIN:VCALENDAR\nEND:VCALENDAR"
+            return m3.FICHIER_ADE.read_text(encoding="utf-8")
         seances, avertissements = self.charger(telecharger)
-        self.assertEqual(seances, [])
-        self.assertTrue(avertissements[1].endswith(": BT."))
+        self.assertGreater(len(seances), 0)
+        self.assertIn("1 calendrier(s) non chargé(s)", avertissements[0])
 
     def test_annee_scolaire_non_configuree(self):
         with self.assertRaisesRegex(ValueError, "01/09/2026"):
