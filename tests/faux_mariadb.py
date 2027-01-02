@@ -29,6 +29,8 @@ CREATE TABLE seance_groupes (id_seance INTEGER NOT NULL,
     id_groupe INTEGER NOT NULL, PRIMARY KEY (id_seance, id_groupe));
 CREATE TABLE comptes (id_compte INTEGER PRIMARY KEY AUTOINCREMENT,
     identifiant TEXT UNIQUE NOT NULL, sel TEXT NOT NULL, hache TEXT NOT NULL);
+CREATE TABLE compte_enseignant (id_compte INTEGER PRIMARY KEY,
+    nom_ade TEXT NOT NULL);
 CREATE TABLE roles (id_role INTEGER PRIMARY KEY AUTOINCREMENT,
     nom TEXT UNIQUE NOT NULL);
 CREATE TABLE compte_roles (id_compte INTEGER NOT NULL,

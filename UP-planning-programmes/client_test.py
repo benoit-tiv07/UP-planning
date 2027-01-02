@@ -5,6 +5,7 @@ Lancement : python3 client_test.py
 
 import json
 import socket
+from getpass import getpass
 
 ADRESSE = "localhost"
 PORT = 55300
@@ -30,7 +31,7 @@ if __name__ == "__main__":
                     identifiant="chef", mot_de_passe="faux")
             # Bonne connexion
             envoyer(fichier, connexion, "connexion",
-                    identifiant="chef", mot_de_passe="chef123")
+                    identifiant="chef", mot_de_passe=getpass("Mot de passe de chef : "))
             # Commande inconnue
             envoyer(fichier, connexion, "nimporte_quoi")
             envoyer(fichier, connexion, "deconnexion")

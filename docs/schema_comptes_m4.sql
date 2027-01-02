@@ -49,6 +49,18 @@ CREATE TABLE IF NOT EXISTS `compte_roles` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
+-- Table structure for table `compte_enseignant`
+-- Relie un compte à un enseignant, avec le nom écrit comme dans ADE.
+--
+
+CREATE TABLE IF NOT EXISTS `compte_enseignant` (
+  `id_compte` int(11) NOT NULL,
+  `nom_ade` varchar(150) NOT NULL,
+  PRIMARY KEY (`id_compte`),
+  CONSTRAINT `compte_enseignant_ibfk_1` FOREIGN KEY (`id_compte`) REFERENCES `comptes` (`id_compte`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
 -- Rôles de l'application (mêmes noms que DROITS_PAR_ROLE dans dispatcher.py)
 --
 

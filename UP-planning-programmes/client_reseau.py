@@ -12,7 +12,7 @@ Exemple d'utilisation :
 
     client = ClientReseau()
     client.connecter()
-    infos = client.connexion("chef", "chef123")
+    infos = client.connexion("chef", mot_de_passe)
     seances = client.envoyer("seances_vacataire", vacataire="DUPONT")
     client.deconnexion()
 """
@@ -23,7 +23,7 @@ import threading
 
 ADRESSE_DEFAUT = "localhost"
 PORT_DEFAUT = 55300      # même port que serveur.py
-DELAI_DEFAUT = 5         # secondes avant d'abandonner une attente
+DELAI_DEFAUT = 60        # secondes : le serveur télécharge les calendriers ADE
 
 
 class ErreurReseau(Exception):

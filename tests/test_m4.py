@@ -117,6 +117,7 @@ class TestConnexion(unittest.TestCase):
         self.assertEqual(reponse["donnees"]["roles"], ["secretaire"])
         self.assertEqual(reponse["donnees"]["droits"],
                          ["liste_vacataires", "seances_vacataire"])
+        self.assertNotIn("enseignant", self.session)
 
     def test_mauvais_mot_de_passe_et_identifiant_inconnu(self):
         faux_mdp = self.requete("connexion", identifiant="secretaire",
@@ -126,6 +127,20 @@ class TestConnexion(unittest.TestCase):
         self.assertEqual(faux_mdp["statut"], "erreur")
         self.assertEqual(faux_mdp["message"], inconnu["message"])
         self.assertNotIn("identifiant", self.session)
+
+    def test_compte_relie_a_un_enseignant(self):
+        requetes_m4.creer_compte("prof", "fictif", ["enseignant"], self.base,
+                                 enseignant="CAMARDA FLORENT")
+        self.requete("connexion", identifiant="prof", mot_de_passe="fictif")
+        self.assertEqual(self.session["enseignant"], "CAMARDA FLORENT")
+        self.assertIn("liste_enseignements", self.session["droits"])
+        # Un autre compte sur la même connexion ne garde pas ce nom
+        self.connecter()
+        self.assertNotIn("enseignant", self.session)
+
+    def test_changer_mot_de_passe(self):
+        requetes_m4.changer_mot_de_passe("secretaire", "nouveau", self.base)
+        self.assertEqual(self.connecter()["statut"], "erreur")
 
     def test_connexion_requise(self):
         self.assertEqual(self.requete("seances_vacataire")["message"],

@@ -4,7 +4,7 @@
 Lancement pour tester (le serveur doit tourner : python3 serveur.py) :
     python3 vue_connexion.py
 
-Comptes de test : chef / chef123, secretaire / secret123, admin / admin123
+Comptes de test : créés avec requetes_m4.py (mots de passe saisis alors).
 """
 
 import sys

@@ -5,6 +5,7 @@ Tables (docs/schema_comptes_m4.sql) :
     comptes       (id_compte, identifiant UNIQUE, sel, hache)
     roles         (id_role, nom UNIQUE)
     compte_roles  (id_compte, id_role)   un compte peut avoir plusieurs rôles
+    compte_enseignant (id_compte, nom_ade)  nom de l'enseignant dans ADE
 
 Les droits d'un rôle (liste des commandes autorisées) restent définis dans
 dispatcher.py (DROITS_PAR_ROLE) : la base ne stocke que les rôles.
@@ -23,14 +24,17 @@ Dernière modification : 2026-12-03
 """
 
 from contextlib import contextmanager
+from getpass import getpass
 
 from authentification import hacher_mot_de_passe
 from base_donnees import connecter, premier
 
+# Aucun mot de passe ici : le dépôt est public, ils sont saisis au clavier.
 COMPTES_TEST = [
-    ("chef", "chef123", ["chef_departement", "enseignant"]),
-    ("secretaire", "secret123", ["secretaire"]),
-    ("admin", "admin123", ["administration"]),
+    ("chef", ["chef_departement", "enseignant"], None),
+    ("secretaire", ["secretaire"], None),
+    ("admin", ["administration"], None),
+    ("prof", ["enseignant"], "CAMARDA FLORENT"),
 ]
 
 
@@ -58,14 +62,14 @@ def chercher_compte(identifiant, connexion=None):
     :param identifiant: identifiant saisi par l'utilisateur
     :type identifiant: str
     :param connexion: connexion à la base, ou None pour en ouvrir une
-    :return: {"roles": [...], "sel": str, "hache": str}, ou None si le
-        compte n'existe pas
+    :return: {"roles": [...], "sel": str, "hache": str,
+        "enseignant": str | None}, ou None si le compte n'existe pas
     :rtype: dict | None
     :raises pymysql.err.OperationalError: si la base est injoignable
 
     Exemple :
         >>> chercher_compte("chef")     # doctest: +SKIP
-        {'roles': ['chef_departement', 'enseignant'], 'sel': '...', 'hache': '...'}
+        {'roles': ['enseignant'], 'sel': '...', 'hache': '...', 'enseignant': '...'}
     """
     with _session(connexion) as base, base.cursor() as curseur:
         curseur.execute(
@@ -81,10 +85,15 @@ def chercher_compte(identifiant, connexion=None):
             "WHERE compte_roles.id_compte = %s ORDER BY roles.nom",
             (id_compte,))
         roles = [r[0] for r in curseur.fetchall()]
-    return {"roles": roles, "sel": sel, "hache": hache}
+        enseignant = premier(
+            curseur, "SELECT nom_ade FROM compte_enseignant "
+            "WHERE id_compte = %s", (id_compte,))
+    return {"roles": roles, "sel": sel, "hache": hache,
+            "enseignant": enseignant}
 
 
-def creer_compte(identifiant, mot_de_passe, roles, connexion=None):
+def creer_compte(identifiant, mot_de_passe, roles, connexion=None,
+                 enseignant=None):
     """
     Crée un compte avec un mot de passe haché et un ou plusieurs rôles.
 
@@ -98,6 +107,8 @@ def creer_compte(identifiant, mot_de_passe, roles, connexion=None):
     :param roles: noms de rôles, qui doivent exister dans la table roles
     :type roles: list[str]
     :param connexion: connexion à la base, ou None pour en ouvrir une
+    :param enseignant: nom écrit comme dans ADE ("CAMARDA FLORENT"), ou None
+    :type enseignant: str | None
     :raises ValueError: identifiant ou mot de passe vide, aucun rôle, rôle
         inconnu, ou identifiant déjà utilisé
 
@@ -134,6 +145,10 @@ def creer_compte(identifiant, mot_de_passe, roles, connexion=None):
                     curseur.execute(
                         "INSERT INTO compte_roles (id_compte, id_role) "
                         "VALUES (%s, %s)", (id_compte, id_role))
+                if enseignant:
+                    curseur.execute(
+                        "INSERT INTO compte_enseignant (id_compte, nom_ade) "
+                        "VALUES (%s, %s)", (id_compte, enseignant))
             base.commit()
         except Exception as erreur:
             base.rollback()
@@ -144,14 +159,45 @@ def creer_compte(identifiant, mot_de_passe, roles, connexion=None):
             raise
 
 
+def changer_mot_de_passe(identifiant, mot_de_passe, connexion=None):
+    """
+    Remplace le mot de passe d'un compte existant.
+
+    :param identifiant: identifiant du compte
+    :type identifiant: str
+    :param mot_de_passe: nouveau mot de passe en clair, jamais stocké tel quel
+    :type mot_de_passe: str
+    :param connexion: connexion à la base, ou None pour en ouvrir une
+    :raises ValueError: si le mot de passe est vide
+
+    Exemple :
+        >>> changer_mot_de_passe("chef", "nouveau")     # doctest: +SKIP
+    """
+    if not mot_de_passe:
+        raise ValueError("Mot de passe obligatoire.")
+    sel, hache = hacher_mot_de_passe(mot_de_passe)
+    with _session(connexion) as base:
+        with base.cursor() as curseur:
+            curseur.execute(
+                "UPDATE comptes SET sel = %s, hache = %s "
+                "WHERE identifiant = %s", (sel, hache, identifiant))
+        base.commit()
+
+
 def main():
-    """Crée les comptes de test (ceux déjà présents sont gardés)."""
-    for identifiant, mot_de_passe, roles in COMPTES_TEST:
-        try:
-            creer_compte(identifiant, mot_de_passe, roles)
+    """Crée les comptes de test, ou change leur mot de passe s'ils existent."""
+    for identifiant, roles, enseignant in COMPTES_TEST:
+        mot_de_passe = getpass(f"Mot de passe pour {identifiant} "
+                               "(vide = ne rien changer) : ")
+        if not mot_de_passe:
+            continue
+        if chercher_compte(identifiant) is None:
+            creer_compte(identifiant, mot_de_passe, roles,
+                         enseignant=enseignant)
             print(f"Compte créé : {identifiant}")
-        except ValueError as erreur:
-            print(f"{identifiant} : {erreur}")
+        else:
+            changer_mot_de_passe(identifiant, mot_de_passe)
+            print(f"Mot de passe changé : {identifiant}")
 
 
 if __name__ == "__main__":

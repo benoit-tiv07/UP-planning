@@ -67,11 +67,12 @@ DROITS_PAR_ROLE = {
     "secretaire": {"seances_vacataire", "liste_vacataires"},
     "directeur_etudes": {"service_enseignant", "bilan_formation",
                          "controles_a_venir"},
-    "enseignant": {"sequence_enseignement", "service_enseignant"},
+    "enseignant": {"liste_enseignements", "sequence_enseignement",
+                   "service_enseignant"},
     "responsable_apprentissage": {"enseignements_apprentis"},
     "chef_departement": {"seances_vacataire", "liste_vacataires", "controles_a_venir",
-                         "sequence_enseignement", "service_enseignant",
-                         "bilan_formation", "enseignements_apprentis"},
+                         "liste_enseignements", "sequence_enseignement",
+                         "service_enseignant", "bilan_formation", "enseignements_apprentis"},
     "administration": {"gestion_comptes"},
 }
 
@@ -137,9 +138,12 @@ def connexion(params, session):
             mot_de_passe, compte["sel"], compte["hache"]):
         raise ErreurCommande("Identifiant ou mot de passe incorrect")
 
+    session.clear()     # rien ne reste d'un compte précédent
     session["identifiant"] = identifiant
     session["roles"] = compte["roles"]
     session["droits"] = droits_des_roles(compte["roles"])
+    if compte.get("enseignant"):
+        session["enseignant"] = compte["enseignant"]
 
     return {"identifiant": identifiant,
             "roles": compte["roles"],

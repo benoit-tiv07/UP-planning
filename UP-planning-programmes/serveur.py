@@ -24,7 +24,8 @@ from dispatcher import traiter_requete
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import Le_Prince.commandes_le_prince  # enregistre les commandes de Le Prince
 # import requetes_m2   # M2 : sequence_enseignement, enseignements_apprentis
-# import requetes_m3   # M3 : service_enseignant, bilan_formation
+import requetes_m3   # M3 : service_enseignant, bilan_formation
+import Yande.commandes_yande  # M2 : liste_enseignements, sequence_enseignement
 # =====================================================================
 
 HOTE = ""          # toutes les interfaces
